@@ -2,10 +2,11 @@
 
 import type { ReactNode } from 'react';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { FaBluesky, FaDiscord, FaDeviantart, FaEnvelope, FaInstagram, FaSpotify, FaTiktok, FaTumblr, FaTwitch, FaXTwitter, FaYoutube } from './SocialIcons';
+import { FaBluesky, FaDiscord, FaDeviantart, FaEnvelope, FaInstagram, FaTiktok, FaTumblr, FaTwitch, FaXTwitter, FaYoutube } from './SocialIcons';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import GlassSparkles from './GlassSparkles';
+import { isHomeEmbedPath, pathForView } from '../home/views';
 
 interface MenuItem {
   label: string;
@@ -126,7 +127,6 @@ const menuItems: MenuItem[] = [
     label: 'about',
     children: [
       { label: 'bio', path: '/bio' },
-      { label: 'media', path: '/media' },
       { label: 'grokipedia', external: 'https://grokipedia.com/page/empress-trash' },
     ],
   },
@@ -144,10 +144,8 @@ const menuItems: MenuItem[] = [
       { label: 'discord', external: 'https://discord.com/invite/NxssyY4dZU', icon: <FaDiscord />, ariaLabel: 'Discord', className: 'icon-only-link' },
       { label: 'deviantart', external: 'https://www.deviantart.com/trash-empress', icon: <FaDeviantart />, ariaLabel: 'DeviantArt', className: 'icon-only-link' },
       { label: 'giphy', external: 'https://giphy.com/empresstrash', icon: <img src="https://www.google.com/s2/favicons?domain=giphy.com&sz=64" alt="" />, ariaLabel: 'Giphy', className: 'icon-only-link' },
-      { label: 'apple music', external: 'https://music.apple.com/us/artist/empress-trash/1849948236', icon: <img src="https://www.google.com/s2/favicons?domain=music.apple.com&sz=64" alt="" />, ariaLabel: 'Apple Music', className: 'icon-only-link' },
       { label: 'audius', external: 'https://audius.co/empresstrash', icon: <img src="https://www.google.com/s2/favicons?domain=audius.co&sz=64" alt="" />, ariaLabel: 'Audius', className: 'icon-only-link' },
       { label: 'suno', external: 'https://suno.com/@empresstrash', icon: <img src="https://www.google.com/s2/favicons?domain=suno.com&sz=64" alt="" />, ariaLabel: 'Suno', className: 'icon-only-link' },
-      { label: 'spotify', external: 'https://open.spotify.com/artist/3h0WMPkEDoO5PvNTddLMvJ', icon: <FaSpotify />, ariaLabel: 'Spotify', className: 'icon-only-link' },
       { label: 'deca', external: 'https://deca.art/EmpressTrash', icon: <img src="https://www.google.com/s2/favicons?domain=deca.art&sz=64" alt="" />, ariaLabel: 'Deca', className: 'icon-only-link deca-icon' },
       { label: 'farcaster', external: 'https://farcaster.xyz/empresstrash', icon: <img src="https://www.google.com/s2/favicons?domain=farcaster.xyz&sz=64" alt="" />, ariaLabel: 'Farcaster', className: 'icon-only-link' },
       { label: 'substack', external: 'https://empresstrash.substack.com/', icon: <img src="https://www.google.com/s2/favicons?domain=substack.com&sz=64" alt="" />, ariaLabel: 'Substack', className: 'icon-only-link' },
@@ -288,6 +286,7 @@ function MenuItem({ item, level = 0, pathname, keyPath, expandedMap, toggleExpan
 
 export default function ClientMenu(): React.ReactNode {
   const pathname = usePathname();
+  const [homeView, setHomeView] = useState('');
 
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -298,6 +297,16 @@ export default function ClientMenu(): React.ReactNode {
   useEffect(() => {
     setExpandedMap(readOpenMenu());
   }, []);
+
+  useEffect(() => {
+    const read = () => setHomeView(document.body.dataset.homeView || '');
+    read();
+    window.addEventListener('home-menu', read);
+    return () => window.removeEventListener('home-menu', read);
+  }, [pathname]);
+
+  const markedPath = pathForView(homeView);
+  const menuPath = markedPath && markedPath !== '/' ? markedPath : pathname;
 
   useEffect(() => {
     if (skipMenuWrite.current) {
@@ -335,21 +344,15 @@ export default function ClientMenu(): React.ReactNode {
     setMobileOpen(false);
   }, [pathname]);
 
-  // Arcade / full-moon: lock content pane (no scroll, fill height)
+  // Embed routes share the homepage shell, so they use the homepage pane lock.
   useEffect(() => {
-    const onHome = pathname === '/' || pathname === '/home';
+    const onEmbed = isHomeEmbedPath(pathname);
     const onArcade = pathname === '/arcade';
-    const onFullMoon = pathname === '/full-moon';
-    const onDamsels = pathname === '/damsels';
-    document.body.classList.toggle('home-page-active', onHome);
+    document.body.classList.toggle('home-page-active', onEmbed);
     document.body.classList.toggle('arcade-page-active', onArcade);
-    document.body.classList.toggle('full-moon-page-active', onFullMoon);
-    document.body.classList.toggle('damsels-page-active', onDamsels);
+    document.body.classList.remove('full-moon-page-active', 'damsels-page-active');
     return () => {
-      document.body.classList.remove('home-page-active');
-      document.body.classList.remove('arcade-page-active');
-      document.body.classList.remove('full-moon-page-active');
-      document.body.classList.remove('damsels-page-active');
+      document.body.classList.remove('home-page-active', 'arcade-page-active', 'full-moon-page-active', 'damsels-page-active');
     };
   }, [pathname]);
 
@@ -395,7 +398,9 @@ export default function ClientMenu(): React.ReactNode {
             className="side-menu-title"
             aria-label="go home"
             onClick={(event) => {
-              if (pathname === '/') event.preventDefault();
+              const embed = new URLSearchParams(window.location.search).get('embed');
+              const onGallery = pathname === '/' && !embed;
+              if (onGallery) event.preventDefault();
               else setExpandedMap({});
             }}
           >
@@ -410,7 +415,7 @@ export default function ClientMenu(): React.ReactNode {
           <div className="menu-title-spacer" aria-hidden="true" />
           <ul className="side-list">
             {menuItems.map((item, idx) => (
-              <MenuItem key={idx} item={item} pathname={pathname} keyPath={item.label} expandedMap={expandedMap} toggleExpand={toggleExpand} />
+              <MenuItem key={idx} item={item} pathname={menuPath} keyPath={item.label} expandedMap={expandedMap} toggleExpand={toggleExpand} />
             ))}
           </ul>
         </div>

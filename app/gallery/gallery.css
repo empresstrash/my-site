@@ -30,6 +30,28 @@
   padding: 0.45rem 0.4rem 0.35rem;
 }
 
+.gallery-promos {
+  display: flex;
+  justify-content: center;
+  width: min(100%, 22rem);
+  margin: 0.15rem auto 0.85rem;
+}
+
+.gallery-promos a {
+  display: block;
+  width: 100%;
+  line-height: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.gallery-promos img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .gallery-status {
   margin: 2rem auto;
   max-width: 36rem;

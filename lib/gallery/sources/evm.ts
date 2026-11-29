@@ -33,6 +33,7 @@ type AlchemyNft = {
     originalUrl?: string;
     cachedUrl?: string | null;
     pngUrl?: string | null;
+    thumbnailUrl?: string | null;
   };
   animation?: { contentType?: string; originalUrl?: string };
   raw?: {
@@ -40,12 +41,39 @@ type AlchemyNft = {
     metadata?: {
       name?: string;
       image?: string;
+      image_url?: string;
+      display_image_url?: string;
       animation_url?: string;
       original_image_url?: string;
       original_animation_url?: string;
     };
   };
 };
+
+function httpsUrl(value: string | null | undefined): string {
+  const url = value?.trim() || "";
+  return url.startsWith("https://") ? url : "";
+}
+
+/** Full Arweave files for this collection are several megabytes. Match the host only — a resized preview encodes that host in the query. */
+function isArchiveFile(url: string): boolean {
+  try {
+    return /(?:^|\.)(?:turbo-gateway\.com|arweave\.net|g8way\.io|ar-io\.net)$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function resizedArchive(url: string): string | null {
+  if (!isArchiveFile(url)) return null;
+  try {
+    const parsed = new URL(url);
+    const target = `${parsed.hostname}${parsed.pathname}`;
+    return `https://images.weserv.nl/?url=${encodeURIComponent(target)}&w=1200&output=webp&q=72&we`;
+  } catch {
+    return null;
+  }
+}
 
 function alchemyKey(): string {
   return process.env.ALCHEMY_API_KEY || "demo";
@@ -115,15 +143,31 @@ async function resolveNft(
   if (!rawId) return null;
   const tokenId = normalizeTokenId(rawId);
   const tokenUri = nft.raw?.tokenUri || "";
-  const meta = tokenUri && isStoredUri(tokenUri) ? await fetchIpfsJson(tokenUri) : null;
+  const listed = nft.raw?.metadata;
+  const alreadyKnown = Boolean(
+    httpsUrl(nft.image?.cachedUrl) ||
+    httpsUrl(nft.image?.thumbnailUrl) ||
+    httpsUrl(listed?.display_image_url) ||
+    httpsUrl(listed?.original_image_url) ||
+    (isStoredUri(listed?.image) ? listed?.image : ""),
+  );
+  const meta = !alreadyKnown && tokenUri && isStoredUri(tokenUri) ? await fetchIpfsJson(tokenUri) : null;
   const picked = meta ? pickFromMetadata(meta) : null;
   const fallback = picked ? null : fallbackFromAlchemy(nft);
   const uri = picked?.uri || fallback?.uri || "";
-  const cached = nft.image?.cachedUrl || nft.image?.pngUrl || "";
   const mime = picked?.mime || fallback?.mime || "";
   const kind = uri ? kindFrom(mime, uri) : "image";
   if (kind === "html") return null;
-  const urls = [...new Set([cached, ...(uri ? gatewayUrls(uri) : [])].filter((url) => url.startsWith("https://")))];
+  const archives = uri ? gatewayUrls(uri) : [];
+  const preview = archives.map(resizedArchive).find((url): url is string => Boolean(url)) || "";
+  const fast = [
+    nft.image?.cachedUrl,
+    listed?.display_image_url,
+    listed?.image_url,
+    preview,
+    nft.image?.thumbnailUrl,
+  ].map(httpsUrl).filter((url) => url && !isArchiveFile(url));
+  const urls = [...new Set([...fast, ...archives])];
   if (!urls.length) return null;
 
   const name =

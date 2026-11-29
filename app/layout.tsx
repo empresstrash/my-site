@@ -1,5 +1,6 @@
 import './globals.css';
 import ClientMenu from './components/ClientMenu';
+import EmbedGate from './components/EmbedGate';
 import { Barlow, Pixelify_Sans, Roboto_Mono } from 'next/font/google';
 /** Menu sans — loaded via next/font so it actually applies (CSS @import was easy to miss). */
 const menuSans = Barlow({
@@ -46,7 +47,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
         <ClientMenu />
-        <main className="content">{children}</main>
+        <main className="content">
+          <EmbedGate>{children}</EmbedGate>
+        </main>
       </body>
     </html>
   );

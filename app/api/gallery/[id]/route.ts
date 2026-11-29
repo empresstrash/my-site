@@ -1,7 +1,7 @@
 import { loadGallery } from "@/lib/gallery/load";
 
 export const dynamic = "force-static";
-export const revalidate = 3600;
+export const revalidate = 1800;
 
 const HEADERS = {
   "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",

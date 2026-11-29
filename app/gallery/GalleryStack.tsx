@@ -7,6 +7,15 @@ import { galleries as galleryConfig } from "@/lib/gallery/galleries";
 import type { GalleryPayload, GalleryPlatform, GalleryWork } from "@/lib/gallery/types";
 import "./gallery.css";
 
+const GALLERY_PROMOS: { image: string; href: string; alt: string }[] = [
+  {
+    image:
+      "https://substackcdn.com/image/fetch/$s_!diWF!,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fc4e57101-6202-4230-b957-24865574e510_900x506.jpeg",
+    href: "https://decentraland.org/social/communities/f5fe889b-2eb0-4a56-bdec-008c26d75cb8",
+    alt: "Decentraland community",
+  },
+];
+
 const MARKET_LABEL: Record<GalleryPlatform, string> = {
   superrare: "view on superrare",
   manifold: "view on opensea",
@@ -400,6 +409,13 @@ export default function GalleryStack() {
         <SpaceTwinkles count={48} />
       </div>
       <div className="gallery-scroll">
+      <div className="gallery-promos">
+        {GALLERY_PROMOS.map((promo) => (
+          <a key={promo.href} href={promo.href} target="_blank" rel="noopener noreferrer">
+            <img src={promo.image} alt={promo.alt} />
+          </a>
+        ))}
+      </div>
       {galleryConfig.map((config) => {
         const gallery = byId[config.id];
         const fan = !gallery ? (
