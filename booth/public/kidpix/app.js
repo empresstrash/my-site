@@ -6664,7 +6664,8 @@ KiddoPaint.Tools.Toolbox.Pines = function() {
     this.strokeSize = 1;
     this.boundingBox = 25;
     this.jitter = function() {
-        return getRandomFloat(-tool.boundingBox, tool.boundingBox);
+        var reach = tool.boundingBox * (KiddoPaint.Current.scaling || 1);
+        return getRandomFloat(-reach, reach);
     };
 
     this.mousedown = function(ev) {
@@ -6852,7 +6853,8 @@ KiddoPaint.Tools.Toolbox.PlainBrush = function() {
 
     this.mousemove = function(ev) {
         if (tool.isDown) {
-            if (tool.previousEv == null || distanceBetween(tool.previousEv, ev) > tool.spacing) {
+            var gap = tool.spacing * (KiddoPaint.Current.scaling || 1);
+            if (tool.previousEv == null || distanceBetween(tool.previousEv, ev) > gap) {
                 if (KiddoPaint.Current.modifiedTilde) {
                     // alpha decay
                     KiddoPaint.Display.context.globalAlpha *= 0.95;
@@ -6911,7 +6913,7 @@ KiddoPaint.Tools.Toolbox.Scribble = function() {
     this.spacing = 5;
     this.size = 1;
     this.jitter = function() {
-        let baseJitter = KiddoPaint.Current.modifiedMeta ? 25 : 10;
+        let baseJitter = (KiddoPaint.Current.modifiedMeta ? 25 : 10) * (KiddoPaint.Current.scaling || 1);
         return baseJitter + (Math.random() * baseJitter);
     };
 
@@ -8195,19 +8197,25 @@ KiddoPaint.Tools.Toolbox.WholeCanvasEffect = function() {
                     var renderedGfx = tool.gfx.draw(tool.textureGfx).edgeWork(drawDistance / 10.0).update();
                     break;
                 case JumbleFx.PANCAKE:
-                    var renderedGfx = tool.gfx.draw(tool.textureGfx).brightnessContrast(0, 0).update();
-                    var howManyPancakes = 2 + (drawDistance / 64);
-                    var increment = KiddoPaint.Current.modifiedAlt ? 4 : 16;
-                    var furthestAway = howManyPancakes * increment;
-
+                    var sheet = document.createElement('canvas');
+                    sheet.width = tool.mainImageData.width;
+                    sheet.height = tool.mainImageData.height;
+                    sheet.getContext('2d').putImageData(tool.mainImageData, 0, 0);
+                    var howManyPancakes = Math.max(4, Math.round(3 + (drawDistance / 40)));
+                    var increment = Math.max(8, 14 * (KiddoPaint.Current.scaling || 1));
                     var deltax = ev._x - tool.initialClick._x;
                     var deltay = ev._y - tool.initialClick._y;
-
+                    var dist = Math.hypot(deltax, deltay) || 1;
+                    var stepx = drawDistance < 2 ? 0.7 : deltax / dist;
+                    var stepy = drawDistance < 2 ? -0.7 : deltay / dist;
+                    KiddoPaint.Display.context.globalAlpha = 1;
+                    KiddoPaint.Display.context.drawImage(sheet, 0, 0);
                     for (var i = 1; i < howManyPancakes; i++) {
-                        KiddoPaint.Display.context.globalAlpha = i / (howManyPancakes * 1.0);
-                        KiddoPaint.Display.context.drawImage(renderedGfx, (furthestAway - (i * increment)) * Math.sign(deltax), (furthestAway - (i * increment)) * Math.sign(deltay));
+                        KiddoPaint.Display.context.globalAlpha = Math.max(0.35, 0.9 - i * 0.08);
+                        KiddoPaint.Display.context.drawImage(sheet, stepx * i * increment, stepy * i * increment);
                     }
                     KiddoPaint.Display.context.globalAlpha = 1;
+                    renderedGfx = null;
                     break;
                 case JumbleFx.PIXELATE:
                     var renderedGfx = tool.gfx.draw(tool.textureGfx).brightnessContrast(0, 0).update();
@@ -8246,7 +8254,7 @@ KiddoPaint.Tools.Toolbox.WholeCanvasEffect = function() {
                     renderedGfx = KiddoPaint.Display.imageTypeToCanvas(s, false);
                     break;
             }
-            KiddoPaint.Display.context.drawImage(renderedGfx, 0, 0);
+            if (renderedGfx) KiddoPaint.Display.context.drawImage(renderedGfx, 0, 0);
         }
     };
 
@@ -9271,7 +9279,7 @@ KiddoPaint.Submenu.wackybrush = [{
             KiddoPaint.Tools.PlainBrush.reset();
             KiddoPaint.Tools.PlainBrush.soundduring = KiddoPaint.Sounds.brushdots;
             KiddoPaint.Tools.PlainBrush.texture = function() {
-                KiddoPaint.Tools.PlainBrush.spacing = 22 * KiddoPaint.Current.scaling;
+                KiddoPaint.Tools.PlainBrush.spacing = 22;
                 return KiddoPaint.Current.modifiedMeta ? KiddoPaint.Brushes.RCircles() : KiddoPaint.Brushes.Circles(KiddoPaint.Current.color);
             }
         }
@@ -9300,7 +9308,7 @@ KiddoPaint.Submenu.wackybrush = [{
             KiddoPaint.Tools.PlainBrush.reset();
             KiddoPaint.Tools.PlainBrush.soundduring = KiddoPaint.Sounds.brushpies;
             KiddoPaint.Tools.PlainBrush.texture = function() {
-                KiddoPaint.Tools.PlainBrush.spacing = 40 * KiddoPaint.Current.scaling;
+                KiddoPaint.Tools.PlainBrush.spacing = 40;
                 return KiddoPaint.Brushes.Pies(KiddoPaint.Current.color)
             };
         }
@@ -12755,53 +12763,84 @@ KiddoPaint.Sounds.Library.english = {
     '!': '/kidpix/sndmp3/english/number-eclamation-WAVSOUND.R_000a5774.wav.mp3',
 };
 
+function kickAudio(audio) {
+    if (!audio) return Promise.resolve();
+    try {
+        if (!audio.paused && !audio.ended && audio.currentTime > 0 && audio.currentTime < 0.08) {
+            return Promise.resolve();
+        }
+        audio.pause();
+        try { audio.currentTime = 0; } catch (err) {}
+        var pending = audio.play();
+        if (pending && pending.catch) return pending.catch(function () { return null; });
+        return Promise.resolve(pending);
+    } catch (err) {
+        return Promise.resolve();
+    }
+}
+
 KiddoPaint.Sounds.Library.playRand = function(sound) {
     if (KiddoPaint.Sounds.Library.enabled && KiddoPaint.Sounds.Library[sound]) {
         var idx = Math.floor(Math.random() * KiddoPaint.Sounds.Library[sound].length);
-        var s = KiddoPaint.Sounds.Library[sound][idx];
-        if (s) {
-            s.play();
-        }
+        kickAudio(KiddoPaint.Sounds.Library[sound][idx]);
     }
 };
 
 KiddoPaint.Sounds.Library.playKey = function(key) {
     var named = key && key.length === 1 && key >= "a" && key <= "z" ? key.toUpperCase() : key;
     if (KiddoPaint.Sounds.Library.enabled && KiddoPaint.Sounds.Library.english[named]) {
-        var s = KiddoPaint.Sounds.Library.english[named];
-        if (s) {
-            let a = new Audio(s);
-            a.play();
+        var src = KiddoPaint.Sounds.Library.english[named];
+        if (!KiddoPaint.Sounds.Library._keys) KiddoPaint.Sounds.Library._keys = {};
+        var clip = KiddoPaint.Sounds.Library._keys[named];
+        if (!clip) {
+            clip = new Audio(src);
+            KiddoPaint.Sounds.Library._keys[named] = clip;
         }
+        kickAudio(clip);
     }
 };
 
 KiddoPaint.Sounds.Library.playIdx = function(sound, idx) {
     if (KiddoPaint.Sounds.Library.enabled && KiddoPaint.Sounds.Library[sound] && idx < KiddoPaint.Sounds.Library[sound].length) {
-        var s = KiddoPaint.Sounds.Library[sound][idx];
-        if (s) {
-            s.play();
-        }
+        kickAudio(KiddoPaint.Sounds.Library[sound][idx]);
     }
 };
 
 KiddoPaint.Sounds.Library.playSingle = function(sound) {
     if (KiddoPaint.Sounds.Library.enabled && KiddoPaint.Sounds.Library[sound]) {
-        var s = KiddoPaint.Sounds.Library[sound][0];
-        if (s) {
-            s.play();
-        }
+        kickAudio(KiddoPaint.Sounds.Library[sound][0]);
     }
 };
 
 KiddoPaint.Sounds.Library.pplaySingle = async function(sound) {
     if (KiddoPaint.Sounds.Library.enabled && KiddoPaint.Sounds.Library[sound]) {
-        var s = KiddoPaint.Sounds.Library[sound][0];
-        if (s) {
-            await pplayAudio(s);
-        }
+        await kickAudio(KiddoPaint.Sounds.Library[sound][0]);
     }
 };
+
+document.addEventListener("pointerdown", function unlockSounds() {
+    var lib = KiddoPaint.Sounds.Library;
+    Object.keys(lib).forEach(function (key) {
+        var group = lib[key];
+        if (!group || !group.length || !group[0].play) return;
+        group.forEach(function (audio) {
+            var loud = audio.volume;
+            audio.volume = 0;
+            var pending = audio.play();
+            if (!pending || !pending.then) {
+                audio.volume = loud;
+                return;
+            }
+            pending.then(function () {
+                audio.pause();
+                try { audio.currentTime = 0; } catch (err) {}
+                audio.volume = loud;
+            }).catch(function () {
+                audio.volume = loud;
+            });
+        });
+    });
+}, { once: true });
 
 function pplayAudio(audio) {
     return new Promise(res => {

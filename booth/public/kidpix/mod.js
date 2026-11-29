@@ -1127,11 +1127,13 @@ function init_mods() {
   KiddoPaint.Submenu.eraser.forEach(function (item) {
     if (item.name === "Black Hole") {
       item.handler = function () {
+        KiddoPaint.Sounds.explosion();
         eraserCursor(clickEffect(blackHole));
       };
     }
     if (item.name === "Count Down") {
       item.handler = function () {
+        KiddoPaint.Sounds.oops();
         eraserCursor(clickEffect(countDown));
       };
     }
@@ -1141,6 +1143,7 @@ function init_mods() {
       name: "Drop Out",
       imgSrc: "/kidpix/img/tool-submenu-eraser-188.png",
       handler: function () {
+        KiddoPaint.Sounds.oops();
         eraserCursor(clickEffect(dropOut));
       },
     },
@@ -1148,6 +1151,7 @@ function init_mods() {
       name: "Sweep",
       imgSrc: "/kidpix/img/tool-submenu-eraser-191.png",
       handler: function () {
+        KiddoPaint.Sounds.truckStart();
         eraserCursor(clickEffect(sweepAway));
       },
     },

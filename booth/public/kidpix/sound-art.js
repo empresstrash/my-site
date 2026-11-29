@@ -159,15 +159,8 @@ function init_sound_art() {
     return Math.min(1, Math.max(0, (hz - 70) / 880));
   }
 
-  function sizeStep() {
-    var input = document.getElementById("kp-size");
-    var step = input ? Number(input.value) : 1;
-    if (!step || step < 1) step = 1;
-    return step > 69 ? 69 : step;
-  }
-
   function brushScale() {
-    return 1 + ((sizeStep() - 1) * 3) / 68;
+    return KiddoPaint.Current.scaling || 1;
   }
 
   function span() {
@@ -243,7 +236,7 @@ function init_sound_art() {
   }
 
   function weight() {
-    return 0.8 + (sizeStep() - 1) * 0.32;
+    return Math.max(1.5, (KiddoPaint.Current.scaling || 1) * 1.6);
   }
 
   function hue() {
