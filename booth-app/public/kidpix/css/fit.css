@@ -1,0 +1,674 @@
+/* Page shell. The v1 tool and option buttons keep their own sizes.
+   Only the drawing is scaled. */
+
+html:has(.kp-one),
+body:has(.kp-one) {
+  background: #000 !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body:has(.kp-one) .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kp-one {
+  --kp-tool: 50px;
+  --kp-swatch: 25px;
+  --kp-option: 50px;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kp-one #container {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.kp-one #toolbar {
+  float: none !important;
+  width: var(--kp-tool) !important;
+  height: 100% !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  flex: 0 0 var(--kp-tool);
+  overflow: hidden;
+  background: #ececec;
+}
+
+.kp-one #mainbar {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: var(--kp-tool) !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+}
+
+.kp-one #mainbar .tool {
+  flex: 1 1 0 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.kp-one #mainbar .kp-tool-emoji {
+  font-size: calc(var(--kp-tool) * 0.62);
+  line-height: 1;
+}
+
+.kp-one #mainbar .tool.is-live {
+  box-shadow: inset 0 0 0 2px #7dffb2;
+}
+
+.kp-one #genericsubmenu.kp-sound-menu {
+  overflow: hidden !important;
+}
+
+.kp-one #genericsubmenu.kp-sound-menu button.tool {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  padding: 0 !important;
+}
+
+.kp-one #genericsubmenu.kp-sound-menu emj {
+  height: auto;
+  font-size: calc(var(--kp-option) * 0.62);
+  line-height: 1;
+}
+
+.kp-one #mainbar .tool img {
+  width: 68% !important;
+  height: 68% !important;
+  object-fit: contain !important;
+}
+
+.kp-one #hcontainer {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  position: relative !important;
+  overflow: hidden;
+}
+
+/* Original option row: full-size choices, including each stamp. */
+.kp-one #subtoolbars {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  order: -1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 0 0 auto;
+  width: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  overflow: hidden;
+  background: #333 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+.kp-one #genericsubmenu,
+.kp-one #alphabettoolbar,
+.kp-one #genericsubmenu.subtoolbar,
+.kp-one #alphabettoolbar.subtoolbar {
+  display: flex;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  white-space: nowrap !important;
+  position: static !important;
+  background: #333 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.kp-one #genericsubmenu.hidden,
+.kp-one #alphabettoolbar.hidden {
+  display: none !important;
+}
+
+.kp-one #subtoolbars button.tool {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  min-width: var(--kp-option) !important;
+  height: var(--kp-option) !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 0.35em !important;
+  overflow: hidden !important;
+  white-space: nowrap;
+  font-size: calc(var(--kp-option) * 0.32);
+  line-height: 1;
+  box-sizing: border-box !important;
+}
+
+.kp-one #subtoolbars button.tool:has(img),
+.kp-one #subtoolbars button.tool:has(emj) {
+  width: var(--kp-option) !important;
+  flex: 0 0 var(--kp-option) !important;
+  padding: 0 !important;
+}
+
+.kp-one #subtoolbars button.tool img:not(.sprite) {
+  display: block !important;
+  width: calc(var(--kp-option) - 4px) !important;
+  height: calc(var(--kp-option) - 4px) !important;
+  max-width: calc(var(--kp-option) - 4px) !important;
+  max-height: calc(var(--kp-option) - 4px) !important;
+  margin: 0 !important;
+  object-fit: contain !important;
+  object-position: center !important;
+}
+
+.kp-one #genericsubmenu.kp-stamp-menu .kp-stamp-nav {
+  position: sticky;
+  z-index: 4;
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: var(--kp-option) !important;
+  background: #333;
+  overflow: visible !important;
+}
+
+.kp-one #genericsubmenu.kp-stamp-menu .kp-stamp-nav:nth-child(1) { left: 0; }
+.kp-one #genericsubmenu.kp-stamp-menu .kp-stamp-nav:nth-child(2) { left: 42px; }
+.kp-one #genericsubmenu.kp-stamp-menu .kp-stamp-nav:nth-child(3) { left: 84px; }
+.kp-one #genericsubmenu.kp-stamp-menu .kp-stamp-nav:nth-child(4) { left: 126px; }
+
+.kp-one #genericsubmenu.kp-stamp-menu button.tool:has(emj):not(.kp-stamp-nav) {
+  overflow: visible !important;
+  width: calc(var(--kp-option) + 10px) !important;
+  flex: 0 0 calc(var(--kp-option) + 10px) !important;
+  min-width: calc(var(--kp-option) + 10px) !important;
+}
+
+.kp-one #genericsubmenu.kp-stamp-menu button.tool emj {
+  overflow: visible;
+  width: auto !important;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif !important;
+  font-size: calc(var(--kp-option) * 0.58) !important;
+}
+
+.kp-one #alphabettoolbar #alcase {
+  flex: 0 0 calc(var(--kp-option) * 1.2) !important;
+  width: calc(var(--kp-option) * 1.2) !important;
+}
+
+.kp-one #alphabettoolbar #alcase h1 {
+  font-size: calc(var(--kp-option) * 0.28);
+  letter-spacing: 0;
+}
+
+.kp-one #subtoolbars button.tool emj {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  font-size: calc(var(--kp-option) * 0.62) !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+}
+
+.kp-one #alphabettoolbar .kp-letter-nav {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  background: #333;
+}
+
+.kp-one #subtoolbars #genericsubmenu.kp-shape-menu {
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+}
+
+.kp-one #subtoolbars #genericsubmenu.kp-shape-menu button.tool {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 48px;
+  height: 36px !important;
+}
+
+.kp-one #subtoolbars #genericsubmenu.kp-shape-menu button.tool emj {
+  font-size: 22px !important;
+}
+
+.kp-one #texturebar,
+.kp-one #texturebar.subtoolbar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  overflow: hidden;
+  background: #333;
+}
+
+.kp-one #texturebar.hidden {
+  display: none !important;
+}
+
+.kp-one #kp-texture-slots {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 36px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.kp-one #subtoolbars #texturebar button.tool,
+.kp-one #subtoolbars #kp-texture-slots button.tool {
+  flex: 0 0 36px !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  height: 36px !important;
+  padding: 3px !important;
+}
+
+.kp-one #subtoolbars #texturebar button.tool img,
+.kp-one #subtoolbars #kp-texture-slots button.tool img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+}
+
+.kp-one #subtoolbars #texturebar > button.tool {
+  flex: 0 0 28px !important;
+  width: 28px !important;
+  max-width: 28px !important;
+  padding: 0 !important;
+}
+
+.kp-one #texturebar .tool h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 36px;
+  color: #f2f2f2;
+}
+
+.kp-one #texturebar .tool.on {
+  background: #ff3d6e !important;
+}
+
+.kp-one #alphabettoolbar .kp-font {
+  display: flex;
+}
+
+.kp-one #alphabettoolbar .kp-font select {
+  width: calc(var(--kp-option) * 1.7);
+  height: var(--kp-option);
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-right: 1px solid #4a4a4a;
+  background: #333;
+  color: #f2f2f2;
+  font: 700 0.72rem/1 sans-serif;
+}
+
+.kp-one #alphabettoolbar .tool {
+  flex: 0 0 var(--kp-option) !important;
+  width: var(--kp-option) !important;
+  min-width: 0 !important;
+  height: var(--kp-option) !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  font-family: inherit;
+}
+
+.kp-one #alphabettoolbar .tool h1 {
+  margin: 0;
+  font-size: calc(var(--kp-option) * 0.46);
+  font-family: inherit;
+  line-height: var(--kp-option);
+}
+
+.kp-one #subtoolbars img.sprite {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  max-height: 32px !important;
+  margin: 0 !important;
+  object-fit: none !important;
+}
+
+.kp-one .tool,
+.kp-one .colornav {
+  background: #333 !important;
+  color: #f2f2f2 !important;
+  border-color: #4a4a4a !important;
+}
+
+.kp-one #alphabettoolbar .tool.on {
+  background: #ff3d6e !important;
+}
+
+.kp-one #modbar {
+  flex: 0 0 32px;
+  height: 32px;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 0 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  background: #333;
+}
+
+.kp-one #modbar::-webkit-scrollbar {
+  display: none;
+}
+
+.kp-one #modbar > button,
+.kp-one #modtools .tool {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 32px !important;
+  padding: 0 0.45em;
+  color: #f2f2f2;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font: 700 0.85rem/1 sans-serif;
+  white-space: nowrap;
+}
+
+.kp-one #modtools {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kp-one #modtools .tool {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.kp-one #modtools .tool.on,
+.kp-one #modbar > button.is-on {
+  background: #ff3d6e !important;
+  color: #14040a !important;
+}
+
+.kp-one #modbar .kp-size,
+.kp-one #modbar .kp-fade,
+.kp-one #modbar .kp-turn,
+.kp-one #modbar .kp-amp,
+.kp-one #modbar .kp-points {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #f2f2f2;
+  flex: 1 1 120px;
+  min-width: 112px;
+}
+
+.kp-one #modbar .kp-amp[hidden],
+.kp-one #modbar .kp-points[hidden] {
+  display: none !important;
+}
+
+.kp-one #modbar .kp-size output,
+.kp-one #modbar .kp-fade output,
+.kp-one #modbar .kp-turn output,
+.kp-one #modbar .kp-amp output,
+.kp-one #modbar .kp-points output {
+  min-width: 1.8em;
+  text-align: center;
+  font: 700 0.68rem/1 sans-serif;
+}
+
+.kp-one #modbar .kp-amp output {
+  min-width: 2.2em;
+}
+
+.kp-one #modbar .kp-ico-label {
+  flex: 0 0 auto;
+  width: 1em;
+  text-align: center;
+  font-size: 0.9rem;
+  line-height: 1;
+  opacity: 0.95;
+}
+
+.kp-one #mainbar .tool.on {
+  background: #ff3d6e !important;
+}
+
+.kp-one #modbar .kp-size input,
+.kp-one #modbar .kp-fade input,
+.kp-one #modbar .kp-turn input,
+.kp-one #modbar .kp-amp input,
+.kp-one #modbar .kp-points input {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 28px;
+  height: 16px;
+  margin: 0;
+  accent-color: #f2f2f2;
+}
+
+.kp-vr.kp-one #modbar {
+  flex-basis: 48px;
+  height: 48px;
+}
+
+.kp-vr.kp-one #modbar > button,
+.kp-vr.kp-one #modbar .kp-size button,
+.kp-vr.kp-one #modbar .kp-fade button,
+.kp-vr.kp-one #modbar .kp-turn button,
+.kp-vr.kp-one #modbar .kp-amp button,
+.kp-vr.kp-one #modbar .kp-points button {
+  height: 48px !important;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.kp-one #modbar .kp-size button,
+.kp-one #modbar .kp-fade button,
+.kp-one #modbar .kp-turn button,
+.kp-one #modbar .kp-amp button,
+.kp-one #modbar .kp-points button {
+  min-width: 22px;
+  min-height: 0;
+  height: 32px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  border-radius: 0;
+}
+
+.kp-one #colorbar {
+  float: none !important;
+  width: calc(var(--kp-swatch) * 2) !important;
+  height: 100% !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 0 0 calc(var(--kp-swatch) * 2);
+  overflow: hidden !important;
+  background: #ececec;
+}
+
+.kp-one #toolbar .tool,
+.kp-one #colorbar .colornav,
+.kp-one #colorbar #currentColor {
+  background: #ececec !important;
+  color: #222 !important;
+  border-color: #c4c4c4 !important;
+}
+
+.kp-one #colorselector {
+  flex: 0 0 calc(var(--kp-swatch) * 16) !important;
+  height: calc(var(--kp-swatch) * 16) !important;
+  min-height: 0;
+  width: calc(var(--kp-swatch) * 2) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: wrap !important;
+  align-content: flex-start;
+  overflow: hidden !important;
+}
+
+.kp-one #colorselector .color {
+  flex: 0 0 var(--kp-swatch) !important;
+  width: var(--kp-swatch) !important;
+  height: var(--kp-swatch) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+.kp-one #currentColor {
+  width: calc(var(--kp-swatch) * 2) !important;
+  height: calc(var(--kp-swatch) * 2) !important;
+  flex: 0 0 calc(var(--kp-swatch) * 2);
+}
+
+.kp-one #colorbar > div {
+  display: flex;
+  flex: 0 0 var(--kp-swatch);
+  height: var(--kp-swatch);
+}
+
+.kp-one .colornav {
+  width: var(--kp-swatch) !important;
+  height: var(--kp-swatch) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+}
+
+.kp-one #zoomport {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: #2a2a2a;
+  touch-action: none;
+}
+
+.kp-one #zoomport.is-grabbing {
+  cursor: grab;
+}
+
+.kp-one #zoomport.is-grabbing #paint {
+  pointer-events: none;
+}
+
+.kp-one #paint {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  width: 1920px !important;
+  height: 1200px !important;
+  margin: 0;
+  transform-origin: 0 0;
+  overflow: visible !important;
+  box-shadow: 0 0 0 4px #e6e6e6;
+}
+
+.kp-one #paint canvas {
+  border: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.kp-one #kiddopaint {
+  background: #fff;
+}
+
+.kp-one #subtoolbars,
+.kp-one #genericsubmenu,
+.kp-one #genericsubmenu.subtoolbar,
+.kp-one #alphabettoolbar,
+.kp-one #alphabettoolbar.subtoolbar,
+.kp-one #texturebar,
+.kp-one #texturebar.subtoolbar,
+.kp-one #modbar,
+.kp-one #alphabettoolbar .kp-letter-nav,
+.kp-one #genericsubmenu.kp-stamp-menu .kp-stamp-nav {
+  background: #ececec !important;
+}
+
+.kp-one #subtoolbars .tool,
+.kp-one #genericsubmenu .tool,
+.kp-one #alphabettoolbar .tool,
+.kp-one #texturebar .tool,
+.kp-one #modbar > button,
+.kp-one #modtools .tool,
+.kp-one #modbar .kp-size button,
+.kp-one #modbar .kp-fade button,
+.kp-one #modbar .kp-turn button,
+.kp-one #modbar .kp-amp button,
+.kp-one #modbar .kp-points button {
+  background: #ececec !important;
+  color: #222 !important;
+  border-color: #c4c4c4 !important;
+}
+
