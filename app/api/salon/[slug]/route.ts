@@ -3,7 +3,8 @@ import { publicCache } from "@/lib/http/public-cache";
 import { fetchArchive } from "@/lib/substack/archive";
 import { renderXPosts } from "@/lib/substack/embeds";
 
-export const revalidate = 600;
+export const dynamic = "force-static";
+export const revalidate = 3600;
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const POST_ORIGIN = "https://empresstrash.substack.com/p/";
@@ -73,7 +74,7 @@ export async function GET(_request: Request, context: Context) {
 
   try {
     const response = await fetch(`https://empresstrash.substack.com/api/v1/posts/${slug}`, {
-      next: { revalidate: 600 },
+      next: { revalidate: 3600 },
       headers: { Accept: "application/json", "User-Agent": "empresstrash.com" },
     });
     if (!response.ok) return NextResponse.json({ error: "missing" }, { status: 502 });
@@ -89,7 +90,7 @@ export async function GET(_request: Request, context: Context) {
         url: canonical.startsWith(POST_ORIGIN) ? canonical : `${POST_ORIGIN}${slug}`,
         html: renderXPosts(rewriteParagraphLinks(sanitize(post.body_html || ""), posts)),
       },
-      { headers: publicCache(600) },
+      { headers: publicCache(3600) },
     );
   } catch {
     return NextResponse.json({ error: "missing" }, { status: 502 });

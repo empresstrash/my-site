@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { publicCache } from "@/lib/http/public-cache";
 import { coverThumb, fetchArchive, type ArchiveItem } from "@/lib/substack/archive";
 
-export const revalidate = 600;
+export const revalidate = 3600;
 
 const POST_ORIGIN = "https://empresstrash.substack.com/p/";
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -45,5 +45,5 @@ export async function GET() {
     });
   }
 
-  return NextResponse.json({ posts }, { headers: publicCache(600) });
+  return NextResponse.json({ posts }, { headers: publicCache(3600) });
 }
