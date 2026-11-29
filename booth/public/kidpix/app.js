@@ -4425,7 +4425,7 @@ function scaleImageDataCanvasAPIPixelatedAlt(imageData, scale) {
 
 function scaleImageDataCanvasAPIPixelated(imageData, scale) {
     if (!imageData || !imageData.width || !imageData.height) return imageData;
-    scale = Math.min(4, Math.max(0.05, scale || 1));
+    scale = Math.max(0.05, scale || 1);
     if (Math.abs(scale - 1) < 0.05) return imageData;
     var width = imageData.width;
     var height = imageData.height;
@@ -7393,7 +7393,7 @@ KiddoPaint.Tools.Toolbox.SpritePlacer = function() {
 
             // kidpix supported 3 different sizes of stamps
             var source = typeof img === "function" ? img() : img;
-            var factor = Math.min(4, (KiddoPaint.Current.scaling || 1) * (KiddoPaint.Current.modifiedCtrl ? 3 : 1));
+            var factor = (KiddoPaint.Current.scaling || 1) * (KiddoPaint.Current.modifiedCtrl ? 3 : 1);
             img = scaleImageDataCanvasAPIPixelated(source, factor);
 
             if (typeof width === "undefined") width = img.width;

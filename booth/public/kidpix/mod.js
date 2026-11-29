@@ -65,13 +65,12 @@ function init_mods() {
     if (box) box.classList.toggle("is-grabbing", grabbed);
   }
 
-  // The bar runs 1 through 200. Each click adds the same small slice,
-  // from a fine mark up to a stamp that fills most of the page.
+  // 1 is the original mark. Each click adds the same slice up to a page-filling 200.
   var sizeSteps = 200;
 
   function setSize(value) {
     var step = Math.min(sizeSteps, Math.max(1, Math.round(Number(value) || 1)));
-    var scale = 0.35 + ((step - 1) * (12 - 0.35)) / (sizeSteps - 1);
+    var scale = 1 + ((step - 1) * (16 - 1)) / (sizeSteps - 1);
     KiddoPaint.Current.toolScale = scale;
     KiddoPaint.Current.stampScale = scale;
     KiddoPaint.Current.scaling = scale;
