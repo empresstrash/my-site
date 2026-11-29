@@ -64,10 +64,8 @@ export default function ImagesPanel() {
   useEffect(() => {
     alive.current = true;
     void load();
-    const timer = setInterval(() => void load(), 4000);
     return () => {
       alive.current = false;
-      clearInterval(timer);
     };
   }, []);
 
