@@ -31,6 +31,29 @@ let snapshot: RoomSnapshot = {
   lines: [],
 };
 let started = false;
+let activeRoom: { disconnect: () => Promise<void> } | null = null;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function roomDetail(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "scene") return "The parcel did not answer";
+  if (message === "The atelier room timed out") return message;
+  return "The atelier room did not open";
+}
+
+async function closeRoom(): Promise<void> {
+  const current = activeRoom;
+  activeRoom = null;
+  if (!current) return;
+  try {
+    await current.disconnect();
+  } catch {
+    /* the room is already gone */
+  }
+}
 
 function pickSignedFetch(moduleValue: unknown): SignedFetch {
   if (typeof moduleValue === "function") return moduleValue as SignedFetch;
@@ -100,7 +123,9 @@ async function joinOnce(): Promise<void> {
   url.searchParams.delete("access_token");
   if (!token) throw new Error("room");
 
+  await closeRoom();
   const room = new Room();
+  activeRoom = room;
   let closed = false;
   room.on(RoomEvent.DataReceived, (payload, participant) => {
     const bytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
@@ -123,7 +148,25 @@ async function joinOnce(): Promise<void> {
   };
   room.on(RoomEvent.ParticipantConnected, countPeers);
   room.on(RoomEvent.ParticipantDisconnected, countPeers);
-  await room.connect(url.toString(), token, { autoSubscribe: false, dynacast: false });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("The atelier room timed out")), 12000);
+      room.connect(url.toString(), token, { autoSubscribe: false, dynacast: false }).then(
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      );
+    });
+  } catch (error) {
+    await closeRoom();
+    throw error;
+  }
+  if (activeRoom !== room) return;
   snapshot = {
     phase: "live",
     detail: "Atelier",
@@ -137,30 +180,33 @@ async function joinOnce(): Promise<void> {
       resolve();
     };
     room.on(RoomEvent.Disconnected, finish);
-    setTimeout(() => {
-      finish();
-      room.disconnect();
-    }, 15 * 60 * 1000);
   });
+  await closeRoom();
 }
 
 async function loop() {
   for (;;) {
-    snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier" };
+    if (snapshot.phase === "error") {
+      snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier" };
+    }
     try {
       await joinOnce();
     } catch (error) {
       console.error("dcl room", error);
-      snapshot = { ...snapshot, phase: "error", detail: "The atelier room did not open", peers: 0 };
-      await new Promise((resolve) => setTimeout(resolve, 8000));
+      snapshot = { ...snapshot, phase: "error", detail: roomDetail(error), peers: 0 };
+      await sleep(4000);
     }
   }
 }
 
-export function roomSnapshot(): RoomSnapshot {
+export async function roomSnapshot(): Promise<RoomSnapshot> {
   if (!started) {
     started = true;
     void loop();
+  }
+  const startedAt = Date.now();
+  while (snapshot.phase !== "live" && Date.now() - startedAt < 7000) {
+    await sleep(200);
   }
   return {
     phase: snapshot.phase,

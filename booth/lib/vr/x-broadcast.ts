@@ -237,13 +237,16 @@ async function watchLoop() {
 export async function readXChat(): Promise<{ status: "live" | "waiting"; broadcast?: string; lines: XChatLine[] }> {
   if (!watch) watch = watchLoop();
   try {
-    const live = await findLive();
-    if (!live) {
+    const fresh = await Promise.race([
+      findLive().then((live) => ({ live, answered: true as const })),
+      new Promise<{ live: null; answered: false }>((resolve) => setTimeout(() => resolve({ live: null, answered: false }), 4000)),
+    ]);
+    if (fresh.answered && !fresh.live) {
       if (feed.broadcast || feed.lines.length) activeRead?.abort();
       feed = { status: "waiting", broadcast: "", lines: [] };
-    } else if (feed.broadcast !== live.id) {
+    } else if (fresh.answered && fresh.live && feed.broadcast !== fresh.live.id) {
       activeRead?.abort();
-      feed = { status: "live", broadcast: live.id, lines: [] };
+      feed = { status: "live", broadcast: fresh.live.id, lines: [] };
     }
   } catch {
     /* keep the last look if X does not answer this refresh */
