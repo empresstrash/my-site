@@ -1,5 +1,32 @@
 /* Extra tools and canvas zoom for the one Kid Pix page. */
 function init_mods() {
+  var paintCanvas = KiddoPaint.Display && KiddoPaint.Display.canvas;
+  if (paintCanvas && !paintCanvas.__kpClassList) {
+    var tokenList = paintCanvas.classList;
+    paintCanvas.__kpClassList = true;
+    Object.defineProperty(paintCanvas, "classList", {
+      configurable: true,
+      get: function () {
+        return tokenList;
+      },
+      set: function (value) {
+        if (!value) paintCanvas.className = "";
+      },
+    });
+  }
+  if (KiddoPaint.Sounds && KiddoPaint.Sounds.Library && KiddoPaint.Sounds.Library.pplaySingle) {
+    var playOne = KiddoPaint.Sounds.Library.pplaySingle;
+    KiddoPaint.Sounds.Library.pplaySingle = function (name) {
+      try {
+        return Promise.resolve(playOne.call(KiddoPaint.Sounds.Library, name)).catch(function () {
+          return null;
+        });
+      } catch (error) {
+        return Promise.resolve(null);
+      }
+    };
+  }
+
   var userZoom = 1;
   var panX = 0;
   var panY = 0;
@@ -38,20 +65,16 @@ function init_mods() {
     if (box) box.classList.toggle("is-grabbing", grabbed);
   }
 
-  // Step 69 draws a stamp three canvas-widths across. The steps below that
-  // are even slices of that size. The number on the bar is the step.
+  // The bar runs 1 through 69. Each click adds the same small slice,
+  // from a fine mark up to a stamp that still fits on the page.
   var sizeSteps = 69;
-  var sizeAtTop = (3 * 1920) / 64;
 
   function setSize(value) {
     var step = Math.min(sizeSteps, Math.max(1, Math.round(Number(value) || 1)));
-    var stampScale = (step * sizeAtTop) / sizeSteps;
-    // Stamps may grow to three sheets wide. Every other tool stays in a range
-    // that can still draw without allocating a canvas the size of the screen.
-    var toolScale = Math.min(4, stampScale);
-    KiddoPaint.Current.toolScale = toolScale;
-    KiddoPaint.Current.stampScale = stampScale;
-    KiddoPaint.Current.scaling = toolScale;
+    var scale = 0.4 + ((step - 1) * (3.2 - 0.4)) / (sizeSteps - 1);
+    KiddoPaint.Current.toolScale = scale;
+    KiddoPaint.Current.stampScale = scale;
+    KiddoPaint.Current.scaling = scale;
     var input = document.getElementById("kp-size");
     if (input && Number(input.value) !== step) input.value = String(step);
     var shown = document.getElementById("kp-size-value");
@@ -157,6 +180,7 @@ function init_mods() {
       }
       showTexture(type === "shape");
       fitRows();
+      fitOptionIcons(menu);
     };
   }
   var showSub = window.show_sub_toolbar;
@@ -165,6 +189,7 @@ function init_mods() {
       showSub(name);
       showTexture(name === "alphabettoolbar");
       fitRows();
+      fitOptionIcons(document.getElementById(name));
     };
   }
 
@@ -185,19 +210,76 @@ function init_mods() {
 
   function fitRows() {
     var root = document.querySelector(".kp-one");
-    var bar = document.querySelector("#genericsubmenu:not(.hidden), #alphabettoolbar:not(.hidden)");
-    if (!root || !bar || !bar.clientWidth) return;
-    var sprites = bar.querySelector("img.sprite");
-    var floor = sprites ? 32 : 22;
-    var buttons = bar.querySelectorAll("button").length || 1;
-    var select = bar.querySelector("select") ? 1.7 : 0;
-    var option = Math.floor(bar.clientWidth / (buttons + select));
-    option = Math.max(floor, Math.min(50, option));
-    root.style.setProperty("--kp-option", option + "px");
-    if (bar.scrollWidth > bar.clientWidth + 2) {
-      var next = Math.floor(option * (bar.clientWidth / bar.scrollWidth));
-      root.style.setProperty("--kp-option", Math.max(floor, next) + "px");
+    if (!root) return;
+    root.style.setProperty("--kp-option", "48px");
+  }
+
+  function fitOptionIcons(root) {
+    if (!root) return;
+    var icons = root.querySelectorAll("img:not(.sprite)");
+    for (var n = 0; n < icons.length; n++) fillIcon(icons[n]);
+  }
+
+  function fillIcon(img) {
+    if (!img || img.dataset.fit === "1" || img.classList.contains("sprite")) return;
+    function run() {
+      if (img.dataset.fit === "1" || !img.naturalWidth) return;
+      var w = img.naturalWidth;
+      var h = img.naturalHeight;
+      var sheet = document.createElement("canvas");
+      sheet.width = w;
+      sheet.height = h;
+      var g = sheet.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      var data;
+      try {
+        data = g.getImageData(0, 0, w, h).data;
+      } catch (err) {
+        return;
+      }
+      var corner = [data[0], data[1], data[2], data[3]];
+      var blank = corner[3] < 24 || (corner[0] > 232 && corner[1] > 232 && corner[2] > 232);
+      function empty(i) {
+        if (data[i + 3] < 24) return true;
+        if (!blank) return false;
+        return Math.abs(data[i] - corner[0]) + Math.abs(data[i + 1] - corner[1]) + Math.abs(data[i + 2] - corner[2]) < 42;
+      }
+      var minX = w;
+      var minY = h;
+      var maxX = -1;
+      var maxY = -1;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (empty((y * w + x) * 4)) continue;
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+      if (maxX < 0) return;
+      var cw = maxX - minX + 1;
+      var ch = maxY - minY + 1;
+      if (cw > w - 4 && ch > h - 4) {
+        img.dataset.fit = "1";
+        return;
+      }
+      var size = 64;
+      var pad = 4;
+      var out = document.createElement("canvas");
+      out.width = size;
+      out.height = size;
+      var og = out.getContext("2d");
+      var scale = Math.min((size - pad * 2) / cw, (size - pad * 2) / ch);
+      var dw = cw * scale;
+      var dh = ch * scale;
+      og.imageSmoothingEnabled = false;
+      og.drawImage(sheet, minX, minY, cw, ch, (size - dw) / 2, (size - dh) / 2, dw, dh);
+      img.dataset.fit = "1";
+      img.src = out.toDataURL();
     }
+    if (img.complete && img.naturalWidth) run();
+    else img.addEventListener("load", run, { once: true });
   }
 
   port().addEventListener("pointerdown", function (ev) {
@@ -245,8 +327,8 @@ function init_mods() {
     sheet.height = 40;
     var g = sheet.getContext("2d");
     g.clearRect(0, 0, 40, 40);
-    g.strokeStyle = "#f4f1ff";
-    g.fillStyle = "#f4f1ff";
+    g.strokeStyle = "#1a1a1a";
+    g.fillStyle = "#1a1a1a";
     g.lineWidth = 2.4;
     g.lineCap = "round";
     g.lineJoin = "round";
@@ -1392,6 +1474,27 @@ function init_mods() {
     };
   }
 
+  function textureSwatch(name) {
+    var sheet = document.createElement("canvas");
+    sheet.width = 32;
+    sheet.height = 32;
+    var g = sheet.getContext("2d");
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, 32, 32);
+    if (name !== "Rainbow" && KiddoPaint.Textures[name]) {
+      g.fillStyle = KiddoPaint.Textures[name]("#161616");
+      g.fillRect(0, 0, 32, 32);
+    } else {
+      var grad = g.createLinearGradient(0, 0, 32, 32);
+      grad.addColorStop(0, "#ff3d6e");
+      grad.addColorStop(0.5, "#ffd23f");
+      grad.addColorStop(1, "#3ecbff");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 32, 32);
+    }
+    return sheet.toDataURL();
+  }
+
   function renderTextures() {
     var host = document.getElementById("kp-texture-slots");
     if (!host) return;
@@ -1408,7 +1511,7 @@ function init_mods() {
       var img = document.createElement("img");
       img.className = "pixelated";
       img.draggable = false;
-      img.src = name === "Rainbow" ? "/kidpix/img/tool-unknown.png" : makeIcon(KiddoPaint.Textures[name]);
+      img.src = textureSwatch(name);
       button.appendChild(img);
       button.addEventListener("mousedown", function (ev) {
         ev.preventDefault();
@@ -1577,6 +1680,8 @@ function init_mods() {
   }
 
   if (!loadEmoji()) scanEmoji();
+  fitOptionIcons(document.getElementById("genericsubmenu"));
+  fitOptionIcons(document.getElementById("alphabettoolbar"));
 
   function stampPacks() {
     return KiddoPaint.Sprite.sheets.length + emojiPages();

@@ -949,10 +949,7 @@ function init_sound_art() {
     var root = document.querySelector(".kp-one");
     var bar = document.getElementById("genericsubmenu");
     if (!root || !bar || !bar.classList.contains("kp-sound-menu")) return;
-    var count = bar.querySelectorAll("button").length || 1;
-    var option = bar.clientWidth / count;
-    if (!(option > 0)) option = 28;
-    root.style.setProperty("--kp-option", Math.min(50, option) + "px");
+    root.style.setProperty("--kp-option", "48px");
   }
 
   var previous = window.show_generic_submenu;

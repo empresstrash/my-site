@@ -1432,7 +1432,19 @@ Filters.gcoOpWithWhite = function(imageData, alpha, op) {
 }
 
 Filters.gcoInvert = function(imageData, alpha) {
-    return Filters.gcoOpWithWhite(imageData, alpha, 'difference');
+    var amount = alpha == null || isNaN(alpha) ? 1 : Math.max(0, Math.min(1, alpha));
+    var canvas = document.createElement('canvas');
+    canvas.width = imageData.width;
+    canvas.height = imageData.height;
+    var copy = new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height);
+    var d = copy.data;
+    for (var i = 0; i < d.length; i += 4) {
+        d[i] = d[i] + (255 - d[i] * 2) * amount;
+        d[i + 1] = d[i + 1] + (255 - d[i + 1] * 2) * amount;
+        d[i + 2] = d[i + 2] + (255 - d[i + 2] * 2) * amount;
+    }
+    canvas.getContext('2d').putImageData(copy, 0, 0);
+    return canvas;
 }
 
 Filters.gcoOverlay = function(imageData, alpha) {
@@ -4336,16 +4348,14 @@ function extractSprite(img, size, col, row, offset) {
 
 function makeIcon(texture) {
     var canvasIcon = document.createElement('canvas');
-    canvasIcon.width = 50;
-    canvasIcon.height = 50;
+    canvasIcon.width = 48;
+    canvasIcon.height = 48;
     var contextIcon = canvasIcon.getContext('2d');
 
-    contextIcon.beginPath();
-    contextIcon.lineWidth = 1;
-    contextIcon.strokeRect(10, 10, 30, 30);
+    contextIcon.fillStyle = '#ffffff';
+    contextIcon.fillRect(0, 0, 48, 48);
     contextIcon.fillStyle = texture();
-    contextIcon.fillRect(10, 10, 30, 30);
-    contextIcon.closePath();
+    contextIcon.fillRect(2, 2, 44, 44);
 
     return canvasIcon.toDataURL();
 }
