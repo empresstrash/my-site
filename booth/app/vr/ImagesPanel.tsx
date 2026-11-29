@@ -6,10 +6,10 @@ import {
   type ImageKind,
   MAX_IMAGE_BYTES,
   MAX_IMAGE_COUNT,
+  SEAT_IMAGE_CAP,
   fallbackName,
   imageFileUrl,
   kindOfFile,
-  randomId,
   safeFileName,
 } from "@/lib/vr/image-kind";
 
@@ -79,6 +79,10 @@ export default function ImagesPanel() {
       setError(`${file.name} is over 20 MB.`);
       return;
     }
+    if (imagesRef.current.filter((image) => image.mine).length >= SEAT_IMAGE_CAP) {
+      setError("This seat holds 8 images.");
+      return;
+    }
     if (imagesRef.current.length >= MAX_IMAGE_COUNT) {
       setError("Remove an image first. This tab holds 40.");
       return;
@@ -89,11 +93,10 @@ export default function ImagesPanel() {
     }
     if (mode === "blob") {
       const safe = safeFileName(file.name) ?? fallbackName(kind);
-      const pathname = `vr-booth/${randomId()}-${safe}`;
       const started = await fetch("/api/vr/images/upload", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ pathname }),
+        body: JSON.stringify({ name: safe }),
       });
       const ticket = (await started.json().catch(() => null)) as { url?: string; error?: string } | null;
       if (!started.ok || !ticket?.url) throw new Error(ticket?.error || "Upload did not start.");
@@ -187,11 +190,13 @@ export default function ImagesPanel() {
               <p className="vr-muted vr-image-meta">
                 {formatBytes(image.bytes)} · {clock(image.at)}
               </p>
-              <div className="vr-image-actions">
-                <button type="button" className="vr-file-quiet" onClick={() => void remove(image)}>
-                  Remove
-                </button>
-              </div>
+              {image.mine ? (
+                <div className="vr-image-actions">
+                  <button type="button" className="vr-file-quiet" onClick={() => void remove(image)}>
+                    Remove
+                  </button>
+                </div>
+              ) : null}
             </article>
           ))
         )}

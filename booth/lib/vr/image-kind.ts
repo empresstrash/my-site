@@ -1,5 +1,6 @@
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_IMAGE_COUNT = 40;
+export const SEAT_IMAGE_CAP = 8;
 export const BLOB_PREFIX = "vr-booth/";
 
 export type ImageKind = "image/png" | "image/jpeg" | "image/gif";
@@ -10,6 +11,7 @@ export type BoothImage = {
   contentType: ImageKind;
   bytes: number;
   at: number;
+  mine?: boolean;
 };
 
 export function kindFromName(name: string): ImageKind | null {
@@ -90,13 +92,19 @@ export function randomId(): string {
 
 export function isBoothPath(pathname: string): boolean {
   if (pathname.includes("..") || pathname.includes("\\") || pathname.includes("//")) return false;
-  const match = /^vr-booth\/([a-f0-9]{16})-([A-Za-z0-9][A-Za-z0-9._-]{0,120})$/.exec(pathname);
+  const match = /^vr-booth\/([a-f0-9]{32})\/([a-f0-9]{16})-([A-Za-z0-9][A-Za-z0-9._-]{0,120})$/.exec(pathname);
   if (!match) return false;
-  return kindFromName(match[2]) !== null;
+  return kindFromName(match[3]) !== null;
+}
+
+export function ownerFromPath(pathname: string): string | null {
+  const match = /^vr-booth\/([a-f0-9]{32})\//.exec(pathname);
+  return match?.[1] ?? null;
 }
 
 export function nameFromPath(pathname: string): string {
   const base = pathname.slice(BLOB_PREFIX.length);
-  const name = base.slice(base.indexOf("-") + 1);
+  const file = base.includes("/") ? base.slice(base.indexOf("/") + 1) : base;
+  const name = file.slice(file.indexOf("-") + 1);
   return name || "image";
 }

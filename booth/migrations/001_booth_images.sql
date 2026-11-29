@@ -4,5 +4,8 @@ create table if not exists booth_images (
   content_type text not null,
   bytes integer not null,
   at bigint not null,
-  data bytea not null
+  data bytea not null,
+  owner text not null default ''
 );
+
+alter table booth_images add column if not exists owner text not null default '';

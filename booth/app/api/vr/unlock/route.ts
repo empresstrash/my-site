@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { cookieIsValid, gateToken, passwordMatches, VR_COOKIE } from "@/lib/vr/gate";
+import { cookieIsValid, gateToken, newSeat, passwordMatches, sealSeat, SEAT_COOKIE, VR_COOKIE } from "@/lib/vr/gate";
 import { callerKey, rateLimit } from "@/lib/vr/throttle";
 
 export async function GET() {
@@ -18,12 +18,14 @@ export async function POST(request: Request) {
     return Response.json({ ok: false }, { status: 401 });
   }
   const jar = await cookies();
-  jar.set(VR_COOKIE, gateToken(), {
+  const cookie = {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "lax" as const,
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
-  });
+  };
+  jar.set(VR_COOKIE, gateToken(), cookie);
+  jar.set(SEAT_COOKIE, sealSeat(newSeat()), cookie);
   return Response.json({ ok: true });
 }

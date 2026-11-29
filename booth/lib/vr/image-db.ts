@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import type { BoothImage, ImageKind } from "@/lib/vr/image-kind";
+import { SEAT_IMAGE_CAP, type BoothImage, type ImageKind } from "@/lib/vr/image-kind";
 
 let pool: Pool | null = null;
 let ready: Promise<void> | null = null;
@@ -20,17 +20,19 @@ async function ensure(): Promise<void> {
         content_type text not null,
         bytes integer not null,
         at bigint not null,
-        data bytea not null
+        data bytea not null,
+        owner text not null default ''
       )`,
     )
+    .then(() => db().query("alter table booth_images add column if not exists owner text not null default ''"))
     .then(() => undefined);
   await ready;
 }
 
-export async function listDbImages(): Promise<BoothImage[]> {
+export async function listDbImages(seat: string): Promise<BoothImage[]> {
   await ensure();
-  const result = await db().query<{ id: string; name: string; content_type: ImageKind; bytes: number; at: string }>(
-    "select id, name, content_type, bytes, at from booth_images order by at desc limit 40",
+  const result = await db().query<{ id: string; name: string; content_type: ImageKind; bytes: number; at: string; owner: string }>(
+    "select id, name, content_type, bytes, at, owner from booth_images order by at desc limit 40",
   );
   return result.rows.map((row) => ({
     id: row.id,
@@ -38,18 +40,25 @@ export async function listDbImages(): Promise<BoothImage[]> {
     contentType: row.content_type,
     bytes: row.bytes,
     at: Number(row.at),
+    mine: Boolean(seat) && row.owner === seat,
   }));
 }
 
-export async function saveDbImage(image: BoothImage, bytes: Uint8Array): Promise<void> {
+export async function saveDbImage(image: BoothImage, bytes: Uint8Array, owner: string): Promise<void> {
   await ensure();
-  const count = await db().query<{ n: string }>("select count(*)::text as n from booth_images");
+  const count = await db().query<{ n: string; mine: string }>(
+    "select count(*)::text as n, count(*) filter (where owner = $1)::text as mine from booth_images",
+    [owner],
+  );
+  if (Number(count.rows[0]?.mine ?? 0) >= SEAT_IMAGE_CAP) {
+    throw new Error("This seat holds 8 images.");
+  }
   if (Number(count.rows[0]?.n ?? 0) >= 40) {
     throw new Error("Remove an image first. This tab holds 40.");
   }
   await db().query(
-    "insert into booth_images (id, name, content_type, bytes, at, data) values ($1, $2, $3, $4, $5, $6)",
-    [image.id, image.name, image.contentType, image.bytes, image.at, Buffer.from(bytes)],
+    "insert into booth_images (id, name, content_type, bytes, at, data, owner) values ($1, $2, $3, $4, $5, $6, $7)",
+    [image.id, image.name, image.contentType, image.bytes, image.at, Buffer.from(bytes), owner],
   );
 }
 
@@ -65,9 +74,13 @@ export async function readDbImage(id: string): Promise<{ contentType: ImageKind;
   return { contentType: row.content_type, bytes: row.data };
 }
 
-export async function deleteDbImage(id: string): Promise<boolean> {
-  if (!/^[a-f0-9]{16}$/.test(id)) return false;
+export async function deleteDbImage(id: string, owner: string): Promise<"ok" | "missing" | "forbidden"> {
+  if (!/^[a-f0-9]{16}$/.test(id) || !/^[a-f0-9]{32}$/.test(owner)) return "missing";
   await ensure();
-  const result = await db().query("delete from booth_images where id = $1", [id]);
-  return (result.rowCount ?? 0) > 0;
+  const found = await db().query<{ owner: string }>("select owner from booth_images where id = $1", [id]);
+  const row = found.rows[0];
+  if (!row) return "missing";
+  if (!row.owner || row.owner !== owner) return "forbidden";
+  await db().query("delete from booth_images where id = $1 and owner = $2", [id, owner]);
+  return "ok";
 }

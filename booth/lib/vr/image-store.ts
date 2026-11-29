@@ -10,18 +10,21 @@ import {
   type ImageKind,
   MAX_IMAGE_BYTES,
   MAX_IMAGE_COUNT,
+  SEAT_IMAGE_CAP,
   displayName,
   extensionFor,
   isBoothPath,
   kindFromName,
   nameFromPath,
+  ownerFromPath,
   randomId,
+  safeFileName,
   sniffImage,
 } from "@/lib/vr/image-kind";
 
 export type ImageMode = "file" | "blob" | "off";
 
-type StoredImage = BoothImage & { file: string };
+type StoredImage = BoothImage & { file: string; owner?: string };
 
 type ImageFailure = { error: string; status: number };
 
@@ -105,17 +108,24 @@ function decodePathId(id: string): string | null {
   return isBoothPath(pathname) ? pathname : null;
 }
 
-function toPublic(image: StoredImage): BoothImage {
-  return { id: image.id, name: image.name, contentType: image.contentType, bytes: image.bytes, at: image.at };
+function toPublic(image: StoredImage, seat: string): BoothImage {
+  return {
+    id: image.id,
+    name: image.name,
+    contentType: image.contentType,
+    bytes: image.bytes,
+    at: image.at,
+    mine: Boolean(seat) && image.owner === seat,
+  };
 }
 
-export async function listLocalImages(): Promise<BoothImage[]> {
-  if (databaseImages()) return listDbImages();
+export async function listLocalImages(seat: string): Promise<BoothImage[]> {
+  if (databaseImages()) return listDbImages(seat);
   const images = await readManifest();
-  return images.map(toPublic).sort((a, b) => b.at - a.at);
+  return images.map((image) => toPublic(image, seat)).sort((a, b) => b.at - a.at);
 }
 
-export async function saveLocalImage(originalName: string, bytes: Uint8Array): Promise<BoothImage | ImageFailure> {
+export async function saveLocalImage(originalName: string, bytes: Uint8Array, seat: string): Promise<BoothImage | ImageFailure> {
   if (bytes.byteLength === 0) return { error: "That file is empty.", status: 400 };
   if (bytes.byteLength > MAX_IMAGE_BYTES) return { error: "That file is over 20 MB.", status: 413 };
   const kind = sniffImage(bytes);
@@ -129,16 +139,20 @@ export async function saveLocalImage(originalName: string, bytes: Uint8Array): P
       at: Date.now(),
     };
     try {
-      await saveDbImage(stored, bytes);
+      await saveDbImage(stored, bytes, seat);
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
-      if (message.startsWith("Remove an image")) return { error: message, status: 409 };
+      if (message.startsWith("Remove an image") || message.startsWith("This seat holds")) return { error: message, status: 409 };
       throw error;
     }
     return stored;
   }
   return withLock(async () => {
+    if (!/^[a-f0-9]{32}$/.test(seat)) return { error: "The booth is locked.", status: 401 };
     const images = await readManifest();
+    if (images.filter((image) => image.owner === seat).length >= SEAT_IMAGE_CAP) {
+      return { error: "This seat holds 8 images.", status: 409 };
+    }
     if (images.length >= MAX_IMAGE_COUNT) return { error: "Remove an image first. This tab holds 40.", status: 409 };
     const id = randomId();
     const file = `${id}.${extensionFor(kind)}`;
@@ -149,6 +163,7 @@ export async function saveLocalImage(originalName: string, bytes: Uint8Array): P
       bytes: bytes.byteLength,
       at: Date.now(),
       file,
+      owner: seat,
     };
     await mkdir(filesDir, { recursive: true });
     await writeFile(path.join(filesDir, file), Buffer.from(bytes));
@@ -158,7 +173,7 @@ export async function saveLocalImage(originalName: string, bytes: Uint8Array): P
       await rm(path.join(filesDir, file), { force: true });
       throw error;
     }
-    return toPublic(stored);
+    return toPublic(stored, seat);
   });
 }
 
@@ -191,16 +206,17 @@ export async function readLocalImage(id: string): Promise<{ image: StoredImage; 
   }
 }
 
-export async function deleteLocalImage(id: string): Promise<boolean> {
-  if (databaseImages()) return deleteDbImage(id);
-  if (!/^[a-f0-9]{16}$/.test(id)) return false;
+export async function deleteLocalImage(id: string, seat: string): Promise<"ok" | "missing" | "forbidden"> {
+  if (databaseImages()) return deleteDbImage(id, seat);
+  if (!/^[a-f0-9]{16}$/.test(id) || !/^[a-f0-9]{32}$/.test(seat)) return "missing";
   return withLock(async () => {
     const images = await readManifest();
     const image = images.find((item) => item.id === id);
-    if (!image) return false;
+    if (!image) return "missing";
+    if (!image.owner || image.owner !== seat) return "forbidden";
     await writeManifest(images.filter((item) => item.id !== id));
     await rm(path.join(filesDir, image.file), { force: true });
-    return true;
+    return "ok";
   });
 }
 
@@ -221,7 +237,7 @@ function imageHeaders(kind: ImageKind, bytes: number): HeadersInit {
 
 
 
-async function collectBlobImages(): Promise<BoothImage[]> {
+async function collectBlobImages(seatHolder = ""): Promise<BoothImage[]> {
   const images: BoothImage[] = [];
   let cursor: string | undefined;
   do {
@@ -230,12 +246,14 @@ async function collectBlobImages(): Promise<BoothImage[]> {
       if (!isBoothPath(blob.pathname)) continue;
       const kind = kindFromName(blob.pathname);
       if (!kind) continue;
+      const owner = ownerFromPath(blob.pathname);
       images.push({
         id: encodePathId(blob.pathname),
         name: nameFromPath(blob.pathname),
         contentType: kind,
         bytes: blob.size,
         at: blob.uploadedAt.getTime(),
+        mine: Boolean(owner) && owner === seatHolder,
       });
     }
     cursor = page.hasMore && page.cursor ? page.cursor : undefined;
@@ -243,17 +261,23 @@ async function collectBlobImages(): Promise<BoothImage[]> {
   return images.sort((a, b) => b.at - a.at);
 }
 
-export async function listBlobImages(): Promise<BoothImage[]> {
-  return (await collectBlobImages()).slice(0, MAX_IMAGE_COUNT);
+export async function listBlobImages(seat: string): Promise<BoothImage[]> {
+  return (await collectBlobImages(seat)).slice(0, MAX_IMAGE_COUNT);
 }
 
-export async function prepareBlobUpload(pathname: string) {
-  if (!isBoothPath(pathname)) throw new Error("Use a png, jpg, or gif.");
-  const kind = kindFromName(pathname);
-  if (!kind) throw new Error("Use a png, jpg, or gif.");
-  if ((await collectBlobImages()).length >= MAX_IMAGE_COUNT) {
+export async function prepareBlobUpload(seat: string, originalName: string) {
+  if (!/^[a-f0-9]{32}$/.test(seat)) throw new Error("The booth is locked.");
+  const filename = safeFileName(originalName);
+  const kind = filename ? kindFromName(filename) : null;
+  if (!kind || !filename) throw new Error("Use a png, jpg, or gif.");
+  const existing = await collectBlobImages(seat);
+  if (existing.filter((image) => image.mine).length >= SEAT_IMAGE_CAP) {
+    throw new Error("This seat holds 8 images.");
+  }
+  if (existing.length >= MAX_IMAGE_COUNT) {
     throw new Error("Remove an image first. This tab holds 40.");
   }
+  const pathname = `${BLOB_PREFIX}${seat}/${randomId()}-${filename}`;
   const validUntil = Date.now() + 10 * 60 * 1000;
   const token = await issueSignedToken({
     pathname,
@@ -263,6 +287,7 @@ export async function prepareBlobUpload(pathname: string) {
     validUntil,
   });
   return {
+    pathname,
     token,
     urlOptions: {
       allowedContentTypes: [kind],
@@ -298,14 +323,16 @@ export async function openImage(id: string): Promise<Response> {
   });
 }
 
-export async function deleteBlobImage(id: string): Promise<boolean> {
+export async function deleteBlobImage(id: string, seat: string): Promise<"ok" | "missing" | "forbidden"> {
   const pathname = decodePathId(id);
-  if (!pathname) return false;
+  if (!pathname || !/^[a-f0-9]{32}$/.test(seat)) return "missing";
+  const owner = ownerFromPath(pathname);
+  if (!owner || owner !== seat) return "forbidden";
   try {
     await del(pathname);
   } catch (error) {
-    if (error instanceof BlobNotFoundError) return false;
+    if (error instanceof BlobNotFoundError) return "missing";
     throw error;
   }
-  return true;
+  return "ok";
 }
