@@ -123,7 +123,7 @@ async function joinOnce(): Promise<void> {
   };
   room.on(RoomEvent.ParticipantConnected, countPeers);
   room.on(RoomEvent.ParticipantDisconnected, countPeers);
-  await room.connect(url.toString(), token, { autoSubscribe: false });
+  await room.connect(url.toString(), token, { autoSubscribe: false, dynacast: false });
   snapshot = {
     phase: "live",
     detail: "Atelier",
