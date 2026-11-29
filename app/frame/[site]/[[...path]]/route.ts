@@ -130,7 +130,7 @@ export async function GET(
   let upstream: Response;
   try {
     upstream = await fetch(target, {
-      cache: "no-store",
+      next: { revalidate: 600 },
       redirect: "follow",
       headers: {
         accept: req.headers.get("accept") || "text/html,application/xhtml+xml",
@@ -147,7 +147,8 @@ export async function GET(
   const contentType = upstream.headers.get("content-type") || "text/html; charset=utf-8";
   const headers = new Headers();
   headers.set("content-type", contentType);
-  headers.set("cache-control", "private, no-store");
+  headers.set("cache-control", "public, max-age=120, s-maxage=600, stale-while-revalidate=3600");
+  headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=600, stale-while-revalidate=3600");
   headers.set("x-frame-options", "SAMEORIGIN");
 
   if (contentType.includes("text/html")) {

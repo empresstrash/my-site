@@ -1,8 +1,8 @@
 import { loadGalleryMarket, type MarketItem } from "@/lib/gallery/load";
 
-export const revalidate = 15;
+export const revalidate = 600;
 
-/** Collector names and buy prices. Not on the art response, so the fan can paint first. */
+/** Collector names and buy prices. Cached so a page view does not rerun the lookup. */
 
 const marketCache = new Map<string, { at: number; items: MarketItem[] }>();
 
@@ -18,17 +18,15 @@ export async function GET(request: Request) {
 
   const now = Date.now();
   const hit = marketCache.get(cacheKey);
-  if (hit && now - hit.at < 15_000) {
-    return Response.json(
-      { id, items: hit.items },
-      { headers: { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30" } },
-    );
+  const headers = {
+    "Cache-Control": "public, max-age=120, s-maxage=600, stale-while-revalidate=3600",
+    "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+  };
+  if (hit && now - hit.at < 10 * 60 * 1000) {
+    return Response.json({ id, items: hit.items }, { headers });
   }
 
   const items = await loadGalleryMarket(id, tokenIds);
   marketCache.set(cacheKey, { at: now, items });
-  return Response.json(
-    { id, items },
-    { headers: { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30" } },
-  );
+  return Response.json({ id, items }, { headers });
 }

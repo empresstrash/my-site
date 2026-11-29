@@ -138,7 +138,7 @@ export default function DamselsLanding() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/damsels/tokens", { cache: "no-store" })
+    fetch("/api/damsels/tokens")
       .then((r) => r.json())
       .then((data: { all?: DamselToken[]; minted?: number }) => {
         if (cancelled) return;
