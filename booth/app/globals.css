@@ -1,0 +1,19 @@
+:root {
+  --font-display: var(--font-pixel), "Pixelify Sans", sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  color: #fff;
+}
+
+body {
+  min-height: 100%;
+}
+
+a {
+  color: #fff;
+}
