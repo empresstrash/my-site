@@ -1,8 +1,6 @@
 import './globals.css';
 import ClientMenu from './components/ClientMenu';
 import { Barlow, Pixelify_Sans, Roboto_Mono } from 'next/font/google';
-import { headers } from 'next/headers';
-
 /** Menu sans — loaded via next/font so it actually applies (CSS @import was easy to miss). */
 const menuSans = Barlow({
   subsets: ['latin'],
@@ -26,12 +24,7 @@ const reading = Roboto_Mono({
   display: 'swap',
 });
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const requestHeaders = await headers();
-  const path = requestHeaders.get('x-pathname') ?? '';
-  const onHome = path === '/' || path === '/home';
-  const galleryWide = onHome;
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${menuSans.variable} ${pixel.variable} ${reading.variable}`}>
       <head>
@@ -45,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           }}
         />
       </head>
-      <body className={galleryWide ? 'gallery-wide' : undefined}>
+      <body>
         <script
           dangerouslySetInnerHTML={{
             __html:

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchTokenWithHolders, ipfsToHttp } from "@/lib/objkt/client";
+import { ipfsToHttp } from "@/lib/objkt/client";
+import { fetchTokenWithHolders } from "@/lib/objkt/fresh";
 import {
   parseTokenInput,
   shouldIncludeHolder,

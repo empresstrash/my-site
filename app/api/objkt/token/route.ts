@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchTokenInfo, ipfsToHttp } from "@/lib/objkt/client";
+import { ipfsToHttp } from "@/lib/objkt/client";
+import { fetchTokenInfo } from "@/lib/objkt/fresh";
 import { parseTokenInput } from "@/lib/tezos/parse";
 
 export const dynamic = "force-dynamic";

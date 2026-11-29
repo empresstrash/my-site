@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { publicCache } from "@/lib/http/public-cache";
 
-export const revalidate = 600;
+export const revalidate = 86400;
 
 export async function GET() {
   try {
     const response = await fetch("https://api.fxtwitter.com/EmpressTrash", {
-      next: { revalidate: 600 },
+      next: { revalidate: 86400 },
       headers: { Accept: "application/json", "User-Agent": "empresstrash.com" },
     });
     if (!response.ok) return NextResponse.json({ name: "", bio: "", avatar: "" }, { status: 502 });
@@ -21,7 +21,7 @@ export async function GET() {
         bio: user.description || "",
         avatar: avatar.startsWith("https://") ? avatar : "",
       },
-      { headers: publicCache(3600) },
+      { headers: publicCache(86400) },
     );
   } catch {
     return NextResponse.json({ name: "", bio: "", avatar: "" }, { status: 502 });

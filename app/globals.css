@@ -1974,8 +1974,10 @@ html.vr-booth .header-with-side > .mobile-menu-button {
   overflow: auto;
 }
 
-/* Gallery landing: the menu is a hamburger at every width so the art gets the page. */
-body.gallery-wide .side-menu {
+/* Gallery landing: the menu is a hamburger at every width so the art gets the page.
+   :has() applies on first paint. The body class is the same rule after the page script runs. */
+body.gallery-wide .side-menu,
+html:has(.home-embed) .side-menu {
   width: min(80vw, 360px);
   transform: translateX(-110%);
   transition: transform 260ms ease;
@@ -1984,17 +1986,22 @@ body.gallery-wide .side-menu {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
 
-body.gallery-wide .side-menu.open {
+body.gallery-wide .side-menu.open,
+html:has(.home-embed) .side-menu.open {
   transform: translateX(0);
 }
 
 body.gallery-wide .content,
-body.gallery-wide .header-with-side {
+html:has(.home-embed) .content,
+body.gallery-wide .header-with-side,
+html:has(.home-embed) .header-with-side {
   margin-left: 0;
 }
 
 body.gallery-wide .mobile-menu-button,
-body.gallery-wide .header-with-side > .mobile-menu-button {
+html:has(.home-embed) .mobile-menu-button,
+body.gallery-wide .header-with-side > .mobile-menu-button,
+html:has(.home-embed) .header-with-side > .mobile-menu-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;

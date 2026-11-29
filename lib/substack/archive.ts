@@ -54,7 +54,7 @@ export async function fetchArchive(): Promise<ArchiveItem[]> {
     if (cursor) params.set("cursor", cursor);
 
     const response = await fetch(`${ARCHIVE}?${params.toString()}`, {
-      next: { revalidate: 600 },
+      next: { revalidate: 3600 },
       headers: { Accept: "application/json", "User-Agent": "empresstrash.com" },
     });
     if (!response.ok) throw new Error(`archive ${response.status}`);

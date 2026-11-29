@@ -368,7 +368,7 @@ export default function GalleryStack() {
   useEffect(() => {
     let cancelled = false;
     for (const config of galleryConfig) {
-      fetch(`/api/gallery?id=${config.id}`)
+      fetch(`/api/gallery/${config.id}`)
         .then((response) => {
           if (!response.ok) throw new Error("gallery");
           return response.json() as Promise<{ gallery?: GalleryPayload }>;
@@ -378,8 +378,7 @@ export default function GalleryStack() {
           const gallery = payload.gallery;
           setById((prev) => ({ ...prev, [config.id]: gallery }));
           if (gallery.platform !== "superrare" || !gallery.works.length) return;
-          const tokens = gallery.works.map((work) => work.tokenId).join(",");
-          fetch(`/api/gallery/market?id=${config.id}&tokens=${tokens}`)
+          fetch(`/api/gallery/${config.id}/market`)
             .then((response) => (response.ok ? response.json() : null))
             .then((body: { items?: MarketItem[] } | null) => {
               if (!cancelled && body?.items) setMarket((prev) => ({ ...prev, [config.id]: body.items as MarketItem[] }));

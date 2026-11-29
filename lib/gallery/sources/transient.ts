@@ -31,7 +31,7 @@ async function getJson<T>(url: string): Promise<T | null> {
   try {
     const res = await fetch(url, {
       headers: { accept: "application/json", "user-agent": UA },
-      cache: "no-store",
+      next: { revalidate: 3600 },
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return null;

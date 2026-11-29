@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
+export const revalidate = 3600;
 export const runtime = "nodejs";
 
 const SITES = {
@@ -110,7 +111,7 @@ function prepareHtml(html: string, origin: string, site: SiteKey): string {
 }
 
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   context: { params: Promise<{ site: string; path?: string[] }> },
 ) {
   const { site, path } = await context.params;
@@ -125,18 +126,16 @@ export async function GET(
   const config = SITES[site];
   const suffix = path?.length ? `/${path.join("/")}` : config.homePath;
   const target = new URL(suffix, config.origin);
-  target.search = req.nextUrl.search;
 
   let upstream: Response;
   try {
     upstream = await fetch(target, {
-      next: { revalidate: 600 },
+      next: { revalidate: 3600 },
       redirect: "follow",
       headers: {
-        accept: req.headers.get("accept") || "text/html,application/xhtml+xml",
-        "accept-language": req.headers.get("accept-language") || "en-US,en;q=0.9",
+        accept: "text/html,application/xhtml+xml",
+        "accept-language": "en-US,en;q=0.9",
         "user-agent":
-          req.headers.get("user-agent") ||
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       },
     });
@@ -147,8 +146,8 @@ export async function GET(
   const contentType = upstream.headers.get("content-type") || "text/html; charset=utf-8";
   const headers = new Headers();
   headers.set("content-type", contentType);
-  headers.set("cache-control", "public, max-age=120, s-maxage=600, stale-while-revalidate=3600");
-  headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=600, stale-while-revalidate=3600");
+  headers.set("cache-control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+  headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
   headers.set("x-frame-options", "SAMEORIGIN");
 
   if (contentType.includes("text/html")) {

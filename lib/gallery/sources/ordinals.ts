@@ -30,7 +30,7 @@ async function page(slug: string, cursor: string | null): Promise<OrdPage> {
   if (cursor) url.searchParams.set("cursor", cursor);
   const res = await fetch(url, {
     headers: { accept: "application/json", "user-agent": UA },
-    cache: "no-store",
+    next: { revalidate: 3600 },
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`ord.net HTTP ${res.status}`);

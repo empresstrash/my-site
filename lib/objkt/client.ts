@@ -19,6 +19,7 @@ export interface ObjktHolder {
 export async function objktGraphql<T>(
   query: string,
   variables?: Record<string, unknown>,
+  revalidate = 3600,
 ): Promise<T> {
   const res = await fetch(OBJKT_GRAPHQL, {
     method: "POST",
@@ -29,7 +30,7 @@ export async function objktGraphql<T>(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     },
     body: JSON.stringify({ query, variables }),
-    cache: "no-store",
+    next: { revalidate },
   });
 
   if (!res.ok) {
@@ -50,7 +51,7 @@ export async function objktGraphql<T>(
   return json.data;
 }
 
-const TOKEN_QUERY = `
+export const TOKEN_QUERY = `
 query TokenByRef($fa: String!, $tokenId: String!) {
   by_contract: token(
     where: { fa_contract: { _eq: $fa }, token_id: { _eq: $tokenId } }
@@ -85,7 +86,7 @@ query TokenByRef($fa: String!, $tokenId: String!) {
 }
 `;
 
-type RawToken = {
+export type RawToken = {
   name: string | null;
   token_id: string;
   fa_contract: string;
@@ -98,7 +99,7 @@ type RawToken = {
   }>;
 };
 
-function mapToken(t: RawToken): ObjktTokenInfo {
+export function mapToken(t: RawToken): ObjktTokenInfo {
   return {
     name: t.name,
     tokenId: t.token_id,
@@ -113,22 +114,9 @@ function mapToken(t: RawToken): ObjktTokenInfo {
   };
 }
 
-export async function fetchTokenInfo(
-  faOrPath: string,
-  tokenId: string,
-): Promise<ObjktTokenInfo | null> {
-  const data = await objktGraphql<{
-    by_contract: RawToken[];
-    by_path: RawToken[];
-  }>(TOKEN_QUERY, { fa: faOrPath, tokenId });
+export const HOLDERS_PAGE = 500;
 
-  const raw = data.by_contract[0] ?? data.by_path[0];
-  return raw ? mapToken(raw) : null;
-}
-
-const HOLDERS_PAGE = 500;
-
-const HOLDERS_QUERY = `
+export const HOLDERS_QUERY = `
 query TokenHolders($fa: String!, $tokenId: String!, $limit: Int!, $offset: Int!) {
   token(
     where: {
@@ -162,54 +150,6 @@ query TokenHolders($fa: String!, $tokenId: String!, $limit: Int!, $offset: Int!)
   }
 }
 `;
-
-export async function fetchTokenWithHolders(
-  faOrPath: string,
-  tokenId: string,
-): Promise<{ token: ObjktTokenInfo; holders: ObjktHolder[] } | null> {
-  const allHolders: ObjktHolder[] = [];
-  let token: ObjktTokenInfo | null = null;
-  let offset = 0;
-
-  // Paginate — objkt caps at 500 rows per request
-  for (;;) {
-    const data = await objktGraphql<{
-      token: Array<
-        RawToken & {
-          holders: Array<{
-            holder_address: string;
-            quantity: string | number;
-            holder: { alias: string | null } | null;
-          }>;
-        }
-      >;
-    }>(HOLDERS_QUERY, {
-      fa: faOrPath,
-      tokenId,
-      limit: HOLDERS_PAGE,
-      offset,
-    });
-
-    const row = data.token[0];
-    if (!row) return null;
-
-    if (!token) token = mapToken(row);
-
-    const page = row.holders.map((h) => ({
-      address: h.holder_address,
-      // quantity can arrive as string/decimal from GraphQL
-      quantity: Math.max(0, Math.floor(Number(h.quantity))),
-      alias: h.holder?.alias ?? null,
-    }));
-
-    allHolders.push(...page.filter((h) => h.quantity > 0));
-
-    if (page.length < HOLDERS_PAGE) break;
-    offset += HOLDERS_PAGE;
-  }
-
-  return { token: token!, holders: allHolders };
-}
 
 export function ipfsToHttp(uri: string | null | undefined): string | null {
   if (!uri) return null;

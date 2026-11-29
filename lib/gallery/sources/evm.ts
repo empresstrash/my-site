@@ -28,7 +28,12 @@ const SHARED_SUPERRARE = new Set([
 type AlchemyNft = {
   tokenId?: string;
   name?: string;
-  image?: { contentType?: string; originalUrl?: string };
+  image?: {
+    contentType?: string;
+    originalUrl?: string;
+    cachedUrl?: string | null;
+    pngUrl?: string | null;
+  };
   animation?: { contentType?: string; originalUrl?: string };
   raw?: {
     tokenUri?: string;
@@ -113,13 +118,12 @@ async function resolveNft(
   const meta = tokenUri && isStoredUri(tokenUri) ? await fetchIpfsJson(tokenUri) : null;
   const picked = meta ? pickFromMetadata(meta) : null;
   const fallback = picked ? null : fallbackFromAlchemy(nft);
-  const uri = picked?.uri || fallback?.uri;
-  if (!uri) return null;
-
+  const uri = picked?.uri || fallback?.uri || "";
+  const cached = nft.image?.cachedUrl || nft.image?.pngUrl || "";
   const mime = picked?.mime || fallback?.mime || "";
-  const kind = kindFrom(mime, uri);
+  const kind = uri ? kindFrom(mime, uri) : "image";
   if (kind === "html") return null;
-  const urls = gatewayUrls(uri);
+  const urls = [...new Set([cached, ...(uri ? gatewayUrls(uri) : [])].filter((url) => url.startsWith("https://")))];
   if (!urls.length) return null;
 
   const name =
@@ -155,7 +159,7 @@ async function fetchAlchemyPage(
   url.searchParams.set("withMetadata", "true");
   url.searchParams.set("limit", "100");
   if (pageKey) url.searchParams.set("pageKey", pageKey);
-  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`alchemy HTTP ${res.status}`);
   const json = (await res.json()) as { nfts?: AlchemyNft[]; pageKey?: string };
   return { nfts: json.nfts ?? [], pageKey: json.pageKey };

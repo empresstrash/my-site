@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { publicCache } from '@/lib/http/public-cache';
 import type { ArcadeGame } from '../../arcade/types';
 
+export const revalidate = 3600;
+
 const ARTIST = '0x8469b7b08d30c63fea3a248a198de9d634b63d70';
 const COLLECTION = '0xad3d1283eda06d5c8e130e6f7c3e17c57dadbb4d';
 const INDEXER = 'https://indexer.networked.art/';
@@ -53,7 +55,7 @@ export async function GET() {
         variables: { collection: COLLECTION },
       }),
       // Fresh enough for a gallery; CDN-friendly
-      next: { revalidate: 120 },
+      next: { revalidate: 3600 },
     });
 
     if (!res.ok) {
@@ -98,7 +100,7 @@ export async function GET() {
         count: games.length,
         games,
       },
-      { headers: publicCache(600) },
+      { headers: publicCache(3600) },
     );
   } catch (err) {
     console.error('arcade api', err);
