@@ -105,7 +105,7 @@ export async function fetchIpfsJson(uri: string): Promise<TokenMeta | null> {
   for (const gateway of IPFS_GATEWAYS) {
     try {
       const res = await fetch(gateway + path, {
-        cache: "no-store",
+        next: { revalidate: 3600 },
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) continue;

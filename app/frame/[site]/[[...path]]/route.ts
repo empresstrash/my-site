@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
+export const revalidate = 600;
 export const runtime = "nodejs";
 
 const SITES = {
@@ -110,7 +111,7 @@ function prepareHtml(html: string, origin: string, site: SiteKey): string {
 }
 
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   context: { params: Promise<{ site: string; path?: string[] }> },
 ) {
   const { site, path } = await context.params;
@@ -125,7 +126,6 @@ export async function GET(
   const config = SITES[site];
   const suffix = path?.length ? `/${path.join("/")}` : config.homePath;
   const target = new URL(suffix, config.origin);
-  target.search = req.nextUrl.search;
 
   let upstream: Response;
   try {
@@ -133,10 +133,9 @@ export async function GET(
       next: { revalidate: 600 },
       redirect: "follow",
       headers: {
-        accept: req.headers.get("accept") || "text/html,application/xhtml+xml",
-        "accept-language": req.headers.get("accept-language") || "en-US,en;q=0.9",
+        accept: "text/html,application/xhtml+xml",
+        "accept-language": "en-US,en;q=0.9",
         "user-agent":
-          req.headers.get("user-agent") ||
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       },
     });

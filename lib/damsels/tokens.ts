@@ -25,7 +25,7 @@ function sameAddr(a: string | null | undefined, b: string): boolean {
 }
 
 async function fetchFresh(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, cache: "no-store" });
+  return fetch(url, { ...init, next: { revalidate: 1800 } });
 }
 
 function formatTez(mutez: string | number): string | undefined {

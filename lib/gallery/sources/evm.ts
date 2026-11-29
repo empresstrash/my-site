@@ -155,7 +155,7 @@ async function fetchAlchemyPage(
   url.searchParams.set("withMetadata", "true");
   url.searchParams.set("limit", "100");
   if (pageKey) url.searchParams.set("pageKey", pageKey);
-  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`alchemy HTTP ${res.status}`);
   const json = (await res.json()) as { nfts?: AlchemyNft[]; pageKey?: string };
   return { nfts: json.nfts ?? [], pageKey: json.pageKey };

@@ -105,7 +105,7 @@ export function parseSuperRarePage(html: string, contract: string): Map<string, 
 async function fetchArtworkHtml(contract: string, tokenId: string): Promise<string | null> {
   const res = await fetch(`https://superrare.com/artwork/eth/${contract}/${tokenId}`, {
     headers: { "user-agent": UA, accept: "text/html" },
-    cache: "no-store",
+    next: { revalidate: 3600 },
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) return null;

@@ -105,7 +105,7 @@ function prose(value: string | null | undefined): string | null {
 }
 
 export async function fetchObjktContract(contract: string): Promise<ObjktGallery> {
-  const data = await objktGraphql<ObjktData>(QUERY, { fa: contract });
+  const data = await objktGraphql<ObjktData>(QUERY, { fa: contract }, 3600);
   const collection = data.fa?.[0];
   const rows = [...(data.token ?? [])].sort((a, b) => Number(b.token_id) - Number(a.token_id));
   const works: GalleryWork[] = [];
