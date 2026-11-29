@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicCache } from "@/lib/http/public-cache";
 
 export const revalidate = 600;
 
@@ -14,11 +15,14 @@ export async function GET() {
     };
     const user = data.user ?? {};
     const avatar = (user.avatar_url ?? "").replace("_normal.", "_400x400.");
-    return NextResponse.json({
-      name: user.name || "Empress Trash",
-      bio: user.description || "",
-      avatar: avatar.startsWith("https://") ? avatar : "",
-    });
+    return NextResponse.json(
+      {
+        name: user.name || "Empress Trash",
+        bio: user.description || "",
+        avatar: avatar.startsWith("https://") ? avatar : "",
+      },
+      { headers: publicCache(3600) },
+    );
   } catch {
     return NextResponse.json({ name: "", bio: "", avatar: "" }, { status: 502 });
   }

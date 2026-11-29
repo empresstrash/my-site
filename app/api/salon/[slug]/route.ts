@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicCache } from "@/lib/http/public-cache";
 import { fetchArchive } from "@/lib/substack/archive";
 import { renderXPosts } from "@/lib/substack/embeds";
 
@@ -80,13 +81,16 @@ export async function GET(_request: Request, context: Context) {
     if (post.slug && post.slug !== slug) return NextResponse.json({ error: "missing" }, { status: 404 });
     const canonical = post.canonical_url ?? "";
     const posts = await knownPosts();
-    return NextResponse.json({
-      title: post.title?.trim() || slug,
-      subtitle: post.subtitle?.trim() || "",
-      date: post.post_date || "",
-      url: canonical.startsWith(POST_ORIGIN) ? canonical : `${POST_ORIGIN}${slug}`,
-      html: renderXPosts(rewriteParagraphLinks(sanitize(post.body_html || ""), posts)),
-    });
+    return NextResponse.json(
+      {
+        title: post.title?.trim() || slug,
+        subtitle: post.subtitle?.trim() || "",
+        date: post.post_date || "",
+        url: canonical.startsWith(POST_ORIGIN) ? canonical : `${POST_ORIGIN}${slug}`,
+        html: renderXPosts(rewriteParagraphLinks(sanitize(post.body_html || ""), posts)),
+      },
+      { headers: publicCache(600) },
+    );
   } catch {
     return NextResponse.json({ error: "missing" }, { status: 502 });
   }

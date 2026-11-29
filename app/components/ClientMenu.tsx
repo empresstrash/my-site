@@ -79,9 +79,7 @@ const menuItems: MenuItem[] = [
           { label: 'xtz airdrop tool', path: '/xtzairdrop' },
           { label: 'onchain arcade', path: '/arcade' },
           { label: 'rodeo tarot', path: '/rodeo-tarot' },
-          { label: 'kid pix', path: '/kid-pix' },
           { label: 'glitch block party on remix.gg', external: 'https://remix.gg/g/57bd911d-aacb-45ba-b3f6-cf3ee7f5dda1?version=28b4e045-8dff-4263-ac9c-1a4563ebeb14' },
-          { label: 'vr booth', path: '/vr' },
         ],
       },
     ],
@@ -313,8 +311,6 @@ export default function ClientMenu(): React.ReactNode {
     }
   }, [expandedMap]);
 
-  const onBooth = pathname === '/vr';
-  const onKidPix = pathname === '/kid-pix';
   const menuDrawer = true;
   const [embeddedBrowser, setEmbeddedBrowser] = useState(false);
 
@@ -325,18 +321,14 @@ export default function ClientMenu(): React.ReactNode {
     return () => window.removeEventListener('vuplexready', check);
   }, []);
 
-  const still = onBooth || embeddedBrowser;
+  const still = embeddedBrowser;
 
   useLayoutEffect(() => {
-    document.body.classList.toggle('kidpix-page-active', onKidPix);
     document.documentElement.classList.toggle('pvr-still', still);
-    document.documentElement.classList.toggle('vr-booth', onBooth || onKidPix);
     return () => {
-      document.body.classList.remove('kidpix-page-active');
       document.documentElement.classList.remove('pvr-still');
-      document.documentElement.classList.remove('vr-booth');
     };
-  }, [still, onBooth, onKidPix]);
+  }, [still]);
 
   // close the drawer when navigating
   useEffect(() => {
@@ -349,18 +341,15 @@ export default function ClientMenu(): React.ReactNode {
     const onArcade = pathname === '/arcade';
     const onFullMoon = pathname === '/full-moon';
     const onDamsels = pathname === '/damsels';
-    const onVr = pathname === '/vr';
     document.body.classList.toggle('home-page-active', onHome);
     document.body.classList.toggle('arcade-page-active', onArcade);
     document.body.classList.toggle('full-moon-page-active', onFullMoon);
     document.body.classList.toggle('damsels-page-active', onDamsels);
-    document.body.classList.toggle('vr-page-active', onVr);
     return () => {
       document.body.classList.remove('home-page-active');
       document.body.classList.remove('arcade-page-active');
       document.body.classList.remove('full-moon-page-active');
       document.body.classList.remove('damsels-page-active');
-      document.body.classList.remove('vr-page-active');
     };
   }, [pathname]);
 

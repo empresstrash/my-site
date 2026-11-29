@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicCache } from "@/lib/http/public-cache";
 
 export const revalidate = 300;
 
@@ -35,7 +36,7 @@ export async function GET() {
       return [{ text, href: `https://bsky.app/profile/${handle}/post/${rkey}`, date: post?.record?.createdAt || "" }];
     });
     const avatar = profile.avatar?.startsWith("https://") ? profile.avatar : "";
-    return NextResponse.json({ avatar, posts });
+    return NextResponse.json({ avatar, posts }, { headers: publicCache(600) });
   } catch {
     return NextResponse.json({ avatar: "", posts: [] }, { status: 502 });
   }

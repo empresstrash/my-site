@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { publicCache } from '@/lib/http/public-cache';
 import type { ArcadeGame } from '../../arcade/types';
 
 const ARTIST = '0x8469b7b08d30c63fea3a248a198de9d634b63d70';
@@ -89,13 +90,16 @@ export async function GET() {
         })
       );
 
-    return NextResponse.json({
-      artist: ARTIST,
-      collection: COLLECTION,
-      source: 'networked.art indexer',
-      count: games.length,
-      games,
-    });
+    return NextResponse.json(
+      {
+        artist: ARTIST,
+        collection: COLLECTION,
+        source: 'networked.art indexer',
+        count: games.length,
+        games,
+      },
+      { headers: publicCache(600) },
+    );
   } catch (err) {
     console.error('arcade api', err);
     return NextResponse.json(

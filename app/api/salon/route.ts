@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicCache } from "@/lib/http/public-cache";
 import { coverThumb, fetchArchive, type ArchiveItem } from "@/lib/substack/archive";
 
 export const revalidate = 600;
@@ -44,5 +45,5 @@ export async function GET() {
     });
   }
 
-  return NextResponse.json({ posts });
+  return NextResponse.json({ posts }, { headers: publicCache(600) });
 }

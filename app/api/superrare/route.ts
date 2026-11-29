@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { publicCache } from '@/lib/http/public-cache';
 
 export async function GET() {
   try {
@@ -67,7 +68,7 @@ async function fetchFromSuperRareAPI(walletAddress: string) {
 
         if (formattedNFTs.length > 0) {
           console.log(`Found ${formattedNFTs.length} NFTs`);
-          return NextResponse.json({ success: true, nfts: formattedNFTs });
+          return NextResponse.json({ success: true, nfts: formattedNFTs }, { headers: publicCache(3600) });
         }
       }
     }
@@ -140,7 +141,7 @@ async function fetchFromGraphSubgraph(walletAddress: string) {
         });
 
       console.log(`Graph: Found ${formattedNFTs.length} NFTs`);
-      return NextResponse.json({ success: true, nfts: formattedNFTs });
+      return NextResponse.json({ success: true, nfts: formattedNFTs }, { headers: publicCache(3600) });
     }
 
     throw new Error('No NFTs found in subgraph');

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicCache } from "@/lib/http/public-cache";
 
 export const revalidate = 600;
 
@@ -17,7 +18,7 @@ export async function GET() {
     return new NextResponse(await image.arrayBuffer(), {
       headers: {
         "content-type": image.headers.get("content-type") || "image/jpeg",
-        "cache-control": "public, max-age=3600",
+        ...publicCache(3600),
       },
     });
   } catch {
