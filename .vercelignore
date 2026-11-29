@@ -1,2 +1,4 @@
 # Never upload the local bench to a Vercel build, even if someone commits it.
 wip
+# Separate app. Its sources are not part of this site's build.
+booth
