@@ -451,7 +451,7 @@ function init_mods() {
             },
           };
         });
-        var strokes = ["marker", "chalk", "crayon"].map(function (name) {
+        var strokeChoices = ["marker", "chalk", "crayon"].map(function (name) {
           return {
             name: name,
             imgJs: function () {
@@ -466,7 +466,7 @@ function init_mods() {
             },
           };
         });
-        return nested.concat(strokes);
+        return nested.concat(strokeChoices);
       },
       make: function () {
         return strokeTool(function (a, b) {
