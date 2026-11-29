@@ -244,7 +244,7 @@ export default function Desk() {
                 id="kp-size"
                 type="range"
                 min={1}
-                max={69}
+                max={200}
                 step={1}
                 defaultValue={1}
                 aria-label="size"

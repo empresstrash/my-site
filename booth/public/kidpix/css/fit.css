@@ -469,7 +469,13 @@ body:has(.kp-one) .content {
   display: none !important;
 }
 
-.kp-one #modbar .kp-size output,
+.kp-one #modbar .kp-size output {
+  min-width: 3.2em;
+  text-align: center;
+  color: #1a1a1a;
+  font: 700 13px/1 sans-serif;
+}
+
 .kp-one #modbar .kp-fade output,
 .kp-one #modbar .kp-turn output,
 .kp-one #modbar .kp-amp output,
