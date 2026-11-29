@@ -12822,8 +12822,9 @@ document.addEventListener("pointerdown", function unlockSounds() {
     var lib = KiddoPaint.Sounds.Library;
     Object.keys(lib).forEach(function (key) {
         var group = lib[key];
-        if (!group || !group.length || !group[0].play) return;
+        if (!Array.isArray(group)) return;
         group.forEach(function (audio) {
+            if (!audio || typeof audio.play !== "function") return;
             var loud = audio.volume;
             audio.volume = 0;
             var pending = audio.play();
