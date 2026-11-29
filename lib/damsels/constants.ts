@@ -41,6 +41,7 @@ const IPFS_GATEWAYS = [
 ];
 
 const ARWEAVE_GATEWAYS = [
+  "https://turbo-gateway.com/",
   "https://arweave.net/",
   "https://g8way.io/",
   "https://ar-io.net/",

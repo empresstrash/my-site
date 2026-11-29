@@ -45,8 +45,19 @@ type TokenMeta = {
   name?: string;
   image?: string;
   animation_url?: string;
+  image_details?: { format?: string; width?: number; height?: number };
   media?: { uri?: string; mimeType?: string; dimensions?: string };
 };
+
+function mimeFromFormat(format: string | undefined): string {
+  const value = (format || "").toLowerCase();
+  if (value === "gif") return "image/gif";
+  if (value === "webp") return "image/webp";
+  if (value === "png") return "image/png";
+  if (value === "jpg" || value === "jpeg") return "image/jpeg";
+  if (value === "mp4") return "video/mp4";
+  return "";
+}
 
 export function pickFromMetadata(meta: TokenMeta): {
   name: string | null;
@@ -57,10 +68,14 @@ export function pickFromMetadata(meta: TokenMeta): {
   height: number | null;
 } | null {
   const mediaUri = typeof meta.media?.uri === "string" ? meta.media.uri : "";
-  const mime = meta.media?.mimeType || "";
+  const mime = meta.media?.mimeType || mimeFromFormat(meta.image_details?.format);
   const image = typeof meta.image === "string" ? meta.image : "";
   const animation = typeof meta.animation_url === "string" ? meta.animation_url : "";
-  const dims = parseDimensions(meta.media?.dimensions);
+  const dims =
+    parseDimensions(meta.media?.dimensions) ||
+    (meta.image_details?.width && meta.image_details?.height
+      ? { width: meta.image_details.width, height: meta.image_details.height }
+      : null);
   const mediaKind = mediaUri ? kindFrom(mime, mediaUri) : null;
 
   let uri = "";
@@ -101,10 +116,10 @@ function ipfsPath(uri: string): string | null {
 
 export async function fetchIpfsJson(uri: string): Promise<TokenMeta | null> {
   const path = ipfsPath(uri);
-  if (!path) return null;
-  for (const gateway of IPFS_GATEWAYS) {
+  const targets = path ? IPFS_GATEWAYS.map((gateway) => gateway + path) : gatewayUrls(uri);
+  for (const url of targets) {
     try {
-      const res = await fetch(gateway + path, {
+      const res = await fetch(url, {
         next: { revalidate: 3600 },
         signal: AbortSignal.timeout(8000),
       });
