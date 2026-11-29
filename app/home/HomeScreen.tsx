@@ -1,15 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import SpaceTwinkles, { TwinkleRule } from '../components/SpaceTwinkles';
-import BioPage from '../bio/BioView';
-import DamselsLanding from '../damsels/DamselsLanding';
-import FullMoonPage from '../full-moon/FullMoonView';
-import GalleryStack from '../gallery/GalleryStack';
 import { HOME_TABS, HOME_VIEW_PATH, viewFromLocation, type HomeView } from './views';
+
+const BioPage = dynamic(() => import('../bio/BioView'));
+const DamselsLanding = dynamic(() => import('../damsels/DamselsLanding'));
+const FullMoonPage = dynamic(() => import('../full-moon/FullMoonView'));
+const GalleryStack = dynamic(() => import('../gallery/GalleryStack'));
 
 type SalonPost = {
   title: string;
@@ -396,17 +398,3 @@ export default function HomeScreen() {
   );
 }
 
-export function HomeFallback({ active = 'gallery' }: { active?: HomeView }) {
-  return (
-    <div className="home-embed">
-      <nav className="home-embed-tabs" aria-hidden="true">
-        {HOME_TABS.map((tab) => (
-          <span key={tab.id} className={`home-embed-tab${tab.id === active ? ' is-on' : ''}`}>
-            <span className="home-embed-tab-label">{tab.label}</span>
-          </span>
-        ))}
-      </nav>
-      <div className="home-embed-stage" />
-    </div>
-  );
-}

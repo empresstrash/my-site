@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
       { source: "/journal", destination: "https://empresstrash.substack.com/", permanent: false },
       { source: "/journal/:path*", destination: "https://empresstrash.substack.com/", permanent: false },
       { source: "/feed", destination: "https://empresstrash.substack.com/", permanent: false },
+      { source: "/media", destination: "/bio", permanent: false },
+      { source: "/media/:path*", destination: "/bio", permanent: false },
     ];
   },
 };
