@@ -33,7 +33,7 @@
 .gallery-promos {
   display: flex;
   justify-content: center;
-  width: min(100%, 56rem);
+  width: min(70%, 39.2rem);
   margin: 0.15rem auto 0.85rem;
 }
 
