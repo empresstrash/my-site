@@ -23,6 +23,7 @@ const menuItems: MenuItem[] = [
   {
     label: 'digital art',
     children: [
+      { label: 'raster.art', external: 'https://www.raster.art/artist/empress-trash' },
       { label: 'damsels', path: '/damsels', className: 'damsels-18-label', ariaLabel: 'damsels 18+' },
       { label: 'full moon token', path: '/full-moon' },
       {
@@ -259,7 +260,7 @@ function MenuItem({ item, level = 0, pathname, keyPath, expandedMap, toggleExpan
         <a
           href={item.external}
           onClick={handleClick}
-          className={`menu-link ${isActive ? 'active' : ''} ${item.className || ''}`}
+          className={`${level <= 1 && !item.icon ? 'menu-button' : 'menu-link'} ${isActive ? 'active' : ''} ${item.className || ''}`}
           style={paddingStyle}
           aria-label={item.ariaLabel || item.label}
           title={item.ariaLabel || item.label}
