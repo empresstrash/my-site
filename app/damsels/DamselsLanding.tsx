@@ -130,10 +130,12 @@ export default function DamselsLanding() {
   const stageRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState(3);
-  const drag = useRef<{ x: number; active: boolean; swiped: boolean }>({
+  const drag = useRef<{ x: number; y: number; active: boolean; swiped: boolean; captured: boolean }>({
     x: 0,
+    y: 0,
     active: false,
     swiped: false,
+    captured: false,
   });
 
   useEffect(() => {
@@ -293,28 +295,41 @@ export default function DamselsLanding() {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (isSideThumb(e.target)) {
-      drag.current = { x: e.clientX, active: false, swiped: false };
+      drag.current = { x: e.clientX, y: e.clientY, active: false, swiped: false, captured: false };
       return;
     }
-    drag.current = { x: e.clientX, active: true, swiped: false };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* older browsers */
-    }
+    drag.current = { x: e.clientX, y: e.clientY, active: true, swiped: false, captured: false };
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drag.current.active) return;
-    if (Math.abs(e.clientX - drag.current.x) > 40) drag.current.swiped = true;
+    const dx = e.clientX - drag.current.x;
+    const dy = e.clientY - drag.current.y;
+    if (!drag.current.captured) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+        drag.current.active = false;
+        return;
+      }
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current.captured = true;
+        } catch {
+          /* older browsers */
+        }
+      }
+    }
+    if (Math.abs(dx) > 40) drag.current.swiped = true;
   };
   const onPointerUp = (e: React.PointerEvent) => {
     if (!drag.current.active) return;
     const dx = e.clientX - drag.current.x;
     drag.current.active = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
+    if (drag.current.captured) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
     }
     if (Math.abs(dx) > 40) {
       drag.current.swiped = true;

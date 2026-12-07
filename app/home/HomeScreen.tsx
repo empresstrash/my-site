@@ -159,17 +159,6 @@ export default function HomeScreen() {
   const [articleFailed, setArticleFailed] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(true);
 
-  useEffect(() => {
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousBodyOverflow;
-      document.documentElement.style.overflow = previousHtmlOverflow;
-    };
-  }, []);
-
   useLayoutEffect(() => {
     document.body.dataset.homeView = view;
     document.body.classList.add('gallery-wide');

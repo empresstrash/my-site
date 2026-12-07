@@ -3421,15 +3421,19 @@ html.pvr-still .title-particle-layer {
   white-space: nowrap;
 }
 
-/* Phones and iPads scroll the page. Desktop keeps the locked panes. */
+/* Phones and iPads scroll the document. Desktop keeps the locked panes.
+   overflow-x:hidden on the root pairs with overflow-y and clips vertical
+   touch scrolling in Safari, so the root stays overflow-y:auto only. */
 @media (hover: none), (pointer: coarse) {
   html,
   body {
     height: auto;
     min-height: 100%;
-    overflow-x: hidden;
+    overflow: visible;
+  }
+
+  html {
     overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
   .content:has(.home-embed),
@@ -3437,6 +3441,7 @@ html.pvr-still .title-particle-layer {
     overflow: visible;
     max-height: none;
     height: auto;
+    flex: none;
   }
 
   .home-embed {
@@ -3510,5 +3515,10 @@ html.pvr-still .title-particle-layer {
     top: 0;
     z-index: 5;
     background: #020108;
+  }
+
+  .home-embed .home-embed-frame {
+    height: calc(100dvh - 6.5rem);
+    min-height: 24rem;
   }
 }
