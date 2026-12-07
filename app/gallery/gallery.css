@@ -33,13 +33,15 @@
 .gallery-promos {
   display: flex;
   justify-content: center;
-  width: min(100%, 22rem);
+  width: min(100%, 56rem);
   margin: 0.15rem auto 0.85rem;
 }
 
 .gallery-promos a {
   display: block;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   line-height: 0;
   border-radius: 12px;
   overflow: hidden;
@@ -49,6 +51,7 @@
 .gallery-promos img {
   display: block;
   width: 100%;
+  max-width: 100%;
   height: auto;
 }
 

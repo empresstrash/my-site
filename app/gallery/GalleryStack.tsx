@@ -9,10 +9,9 @@ import "./gallery.css";
 
 const GALLERY_PROMOS: { image: string; href: string; alt: string }[] = [
   {
-    image:
-      "https://substackcdn.com/image/fetch/$s_!diWF!,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fc4e57101-6202-4230-b957-24865574e510_900x506.jpeg",
+    image: "/open-haus.jpg",
     href: "https://decentraland.org/social/communities/f5fe889b-2eb0-4a56-bdec-008c26d75cb8",
-    alt: "Decentraland community",
+    alt: "Open Haus at L'Imperatrice Atelier, Decentraland 126,104",
   },
 ];
 
