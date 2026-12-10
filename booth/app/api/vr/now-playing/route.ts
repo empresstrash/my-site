@@ -10,5 +10,5 @@ export async function GET(request: Request) {
   }
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!stationById(id)) return Response.json({ error: "station" }, { status: 404 });
-  return Response.json(await nowPlaying(id));
+  return Response.json(await nowPlaying(id), { headers: { "cache-control": "no-store" } });
 }
