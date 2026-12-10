@@ -1,4 +1,5 @@
 import { isSpokenDclChat } from "@/lib/vr/chat-text";
+import { createPresence, sleep } from "@/lib/vr/presence";
 import { decodeChat } from "@/lib/vr/proto";
 
 const SCENE_POINTER = "126,104";
@@ -24,21 +25,17 @@ export type RoomSnapshot = {
   lines: RoomLine[];
 };
 
-const IDLE_MS = 90_000;
-
 let snapshot: RoomSnapshot = {
   phase: "connecting",
   detail: "Opening the atelier",
   peers: 0,
   lines: [],
 };
-let running = false;
-let watchGen = 0;
-let lastRead = 0;
 let activeRoom: { disconnect: () => Promise<void> } | null = null;
+const arrived = new Map<string, number>();
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function lineId(line: RoomLine): string {
+  return `${line.at}:${line.address}:${line.text}`;
 }
 
 function roomDetail(error: unknown): string {
@@ -72,11 +69,18 @@ function pickSignedFetch(moduleValue: unknown): SignedFetch {
 }
 
 function remember(line: RoomLine) {
-  if (snapshot.lines.some((item) => item.address === line.address && item.text === line.text && item.at === line.at)) return;
-  snapshot = { ...snapshot, lines: [...snapshot.lines, line].slice(-80) };
+  const id = lineId(line);
+  if (!arrived.has(id)) arrived.set(id, Date.now());
+  if (snapshot.lines.some((item) => lineId(item) === id)) return;
+  const lines = [...snapshot.lines, line].slice(-200);
+  for (const key of arrived.keys()) {
+    if (!lines.some((item) => lineId(item) === key)) arrived.delete(key);
+  }
+  snapshot = { ...snapshot, lines };
 }
 
-async function joinOnce(): Promise<void> {
+async function joinOnce(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
   const [{ Wallet }, { Authenticator }, { Room, RoomEvent }] = await Promise.all([
     import("ethers"),
     import("@dcl/crypto"),
@@ -155,13 +159,21 @@ async function joinOnce(): Promise<void> {
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("The atelier room timed out")), 12000);
+      const giveUp = () => {
+        clearTimeout(timer);
+        void room.disconnect().catch(() => undefined);
+        reject(new Error("closed"));
+      };
+      signal.addEventListener("abort", giveUp, { once: true });
       room.connect(url.toString(), token, { autoSubscribe: false, dynacast: false }).then(
         () => {
           clearTimeout(timer);
+          signal.removeEventListener("abort", giveUp);
           resolve();
         },
         (error: unknown) => {
           clearTimeout(timer);
+          signal.removeEventListener("abort", giveUp);
           reject(error);
         },
       );
@@ -170,65 +182,67 @@ async function joinOnce(): Promise<void> {
     await closeRoom();
     throw error;
   }
-  if (activeRoom !== room) return;
+  if (signal.aborted || activeRoom !== room) {
+    await closeRoom();
+    return;
+  }
   snapshot = {
     phase: "live",
     detail: "Atelier",
     peers: room.remoteParticipants.size,
     lines: snapshot.lines,
   };
+  const onAbort = () => {
+    void room.disconnect().catch(() => undefined);
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
   await new Promise<void>((resolve) => {
     const finish = () => {
       if (closed) return;
       closed = true;
-      clearInterval(idle);
+      signal.removeEventListener("abort", onAbort);
       resolve();
     };
-    const idle = setInterval(() => {
-      if (Date.now() - lastRead <= IDLE_MS) return;
-      finish();
-      void room.disconnect().catch(() => undefined);
-    }, 5000);
+    signal.addEventListener("abort", finish, { once: true });
     room.on(RoomEvent.Disconnected, finish);
   });
   await closeRoom();
 }
 
-async function loop(gen: number) {
+async function watchLoop(signal: AbortSignal) {
   try {
-    while (gen === watchGen && Date.now() - lastRead < IDLE_MS) {
+    while (!signal.aborted) {
       if (snapshot.phase === "error") {
         snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier" };
       }
       try {
-        await joinOnce();
+        await joinOnce(signal);
+        if (signal.aborted) return;
+        await sleep(1000, signal);
       } catch (error) {
+        if (signal.aborted) return;
         console.error("dcl room", error);
         snapshot = { ...snapshot, phase: "error", detail: roomDetail(error), peers: 0 };
-        await sleep(4000);
+        await sleep(4000, signal);
       }
     }
   } finally {
     await closeRoom();
-    if (gen === watchGen) {
-      snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier", peers: 0 };
-    }
+    snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier", peers: 0 };
   }
 }
 
+const presence = createPresence(watchLoop);
+
+export function retainRoom(signal: AbortSignal): void {
+  presence.retain(signal);
+}
+
+export function roomLinesSince(since: number): RoomLine[] {
+  return snapshot.lines.filter((line) => (arrived.get(lineId(line)) ?? 0) > since);
+}
+
 export async function roomSnapshot(): Promise<RoomSnapshot> {
-  lastRead = Date.now();
-  if (!running) {
-    running = true;
-    const gen = ++watchGen;
-    void loop(gen).finally(() => {
-      if (gen === watchGen) running = false;
-    });
-  }
-  const startedAt = Date.now();
-  while (snapshot.phase !== "live" && Date.now() - startedAt < 7000) {
-    await sleep(200);
-  }
   return {
     phase: snapshot.phase,
     detail: snapshot.detail,

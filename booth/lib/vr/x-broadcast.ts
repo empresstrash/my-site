@@ -1,4 +1,5 @@
 import type { XChatLine } from "@/lib/vr/x-chat-message";
+import { createPresence, sleep } from "@/lib/vr/presence";
 
 const PROFILE = "https://x.com/EmpressTrash";
 const USER_ID = "1254946754107109377";
@@ -142,14 +143,15 @@ function lineFromLive(raw: string): XChatLine | null {
   };
 }
 
-async function readLiveChat(broadcastId: string, session: string): Promise<void> {
+async function readLiveChat(broadcastId: string, session: string, signal: AbortSignal): Promise<void> {
   const token = await guestToken();
-  if (!token) throw new Error("guest");
+  if (!token || signal.aborted) throw new Error("guest");
   const controller = new AbortController();
   activeRead = controller;
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const stop = () => controller.abort();
+  signal.addEventListener("abort", stop, { once: true });
   const watch = setInterval(() => {
-    if (Date.now() - lastRead > 90_000) controller.abort();
+    if (signal.aborted) controller.abort();
     void broadcastStillRunning(broadcastId)
       .then((running) => {
         if (running === false) controller.abort();
@@ -190,8 +192,8 @@ async function readLiveChat(broadcastId: string, session: string): Promise<void>
   } catch {
     /* the broadcast ended or the stream went quiet; look again */
   } finally {
-    clearTimeout(timer);
     clearInterval(watch);
+    signal.removeEventListener("abort", stop);
     if (activeRead === controller) activeRead = null;
   }
 }
@@ -199,20 +201,25 @@ async function readLiveChat(broadcastId: string, session: string): Promise<void>
 type XFeed = { status: "live" | "waiting"; broadcast: string; lines: XChatLine[] };
 
 let feed: XFeed = { status: "waiting", broadcast: "", lines: [] };
-let watch: Promise<void> | null = null;
 let activeRead: AbortController | null = null;
-let lastRead = 0;
+const arrived = new Map<string, number>();
 
 function rememberLine(line: XChatLine) {
   if (feed.lines.some((item) => item.id === line.id)) return;
-  feed = { ...feed, lines: [...feed.lines, line].slice(-80) };
+  if (line.at > Date.now() - 20_000) arrived.set(line.id, Date.now());
+  const lines = [...feed.lines, line].slice(-200);
+  for (const id of arrived.keys()) {
+    if (!lines.some((item) => item.id === id)) arrived.delete(id);
+  }
+  feed = { ...feed, lines };
 }
 
-async function watchLoop() {
+async function watchLoop(signal: AbortSignal) {
   let misses = 0;
-  while (Date.now() - lastRead < 90_000) {
+  while (!signal.aborted) {
     try {
       const live = await findLive();
+      if (signal.aborted) return;
       if (!live) {
         misses += 1;
         if (misses >= 3 && feed.broadcast) {
@@ -223,37 +230,38 @@ async function watchLoop() {
             feed = { status: "waiting", broadcast: "", lines: feed.lines };
           }
         }
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await sleep(2000, signal);
         continue;
       }
       misses = 0;
-      if (feed.broadcast !== live.id) {
-        activeRead?.abort();
-        feed = { status: "live", broadcast: live.id, lines: [] };
-      } else {
-        feed = { ...feed, status: "live", broadcast: live.id };
-      }
+      if (feed.broadcast !== live.id) activeRead?.abort();
+      feed = { status: "live", broadcast: live.id, lines: feed.lines };
       const session = await sessionId(live);
+      if (signal.aborted) return;
       if (!session) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await sleep(2000, signal);
         continue;
       }
-      await readLiveChat(live.id, session);
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await readLiveChat(live.id, session, signal);
+      await sleep(1000, signal);
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (signal.aborted) return;
+      await sleep(2000, signal);
     }
   }
 }
 
+const presence = createPresence(watchLoop);
+
+export function retainX(signal: AbortSignal): void {
+  presence.retain(signal);
+}
+
+export function xLinesSince(since: number): XChatLine[] {
+  return feed.lines.filter((line) => (arrived.get(line.id) ?? 0) > since);
+}
+
 export async function readXChat(): Promise<{ status: "live" | "waiting"; broadcast?: string; lines: XChatLine[] }> {
-  lastRead = Date.now();
-  if (!watch) {
-    watch = watchLoop().finally(() => {
-      watch = null;
-      activeRead?.abort();
-    });
-  }
   return {
     status: feed.status,
     broadcast: feed.broadcast || undefined,

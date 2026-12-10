@@ -1,5 +1,6 @@
+import { createPresence, sleep } from "@/lib/vr/presence";
+
 const SLUG = "empresstrash";
-const IDLE_MS = 90_000;
 
 export type KickChatLine = { id: string; name: string; text: string; at: number };
 
@@ -13,9 +14,9 @@ type KickMessage = {
 type Feed = { status: "live" | "connecting" | "waiting"; lines: KickChatLine[] };
 
 let feed: Feed = { status: "connecting", lines: [] };
-let lastRead = 0;
-let watch: Promise<void> | null = null;
 let room: { channelId: number; chatroomId: number } | null = null;
+const arrived = new Map<string, number>();
+let primed = false;
 
 function headers(): Record<string, string> {
   return {
@@ -27,18 +28,21 @@ function headers(): Record<string, string> {
   };
 }
 
-function remember(row: KickMessage) {
+function remember(row: KickMessage, live: boolean) {
   const text = row.content?.trim().slice(0, 500) || "";
   if (!row.id || !text) return;
   const id = `kick-${row.id}`;
-  if (feed.lines.some((line) => line.id === id)) return;
   const at = Date.parse(row.created_at || "");
-  feed = {
-    ...feed,
-    lines: [...feed.lines, { id, name: (row.sender?.username || "Kick").slice(0, 80), text, at: Number.isFinite(at) ? at : Date.now() }]
-      .sort((a, b) => a.at - b.at)
-      .slice(-200),
-  };
+  const recent = !Number.isFinite(at) || at > Date.now() - 20_000;
+  if (live && recent && !arrived.has(id)) arrived.set(id, Date.now());
+  if (feed.lines.some((line) => line.id === id)) return;
+  const lines = [...feed.lines, { id, name: (row.sender?.username || "Kick").slice(0, 80), text, at: Number.isFinite(at) ? at : Date.now() }]
+    .sort((a, b) => a.at - b.at)
+    .slice(-200);
+  for (const key of arrived.keys()) {
+    if (!lines.some((line) => line.id === key)) arrived.delete(key);
+  }
+  feed = { ...feed, lines };
 }
 
 async function lookupRoom(): Promise<{ channelId: number; chatroomId: number } | null> {
@@ -64,7 +68,9 @@ async function pullHistory(channelId: number) {
   if (!response.ok) return;
   const body = (await response.json()) as { data?: { messages?: KickMessage[] } };
   const messages = body.data?.messages ?? [];
-  for (const message of [...messages].reverse()) remember(message);
+  const live = primed;
+  for (const message of [...messages].reverse()) remember(message, live);
+  primed = true;
 }
 
 function takeFrame(raw: string) {
@@ -85,10 +91,10 @@ function takeFrame(raw: string) {
     }
   }
   if (!payload || typeof payload !== "object") return;
-  remember(payload as KickMessage);
+  remember(payload as KickMessage, true);
 }
 
-async function listen(found: { channelId: number; chatroomId: number }): Promise<void> {
+async function listen(found: { channelId: number; chatroomId: number }, signal: AbortSignal): Promise<void> {
   const clientId = crypto.randomUUID();
   const connection = (await (
     await fetch("https://web.kick.com/api/v1/realtime/connection", {
@@ -112,7 +118,7 @@ async function listen(found: { channelId: number; chatroomId: number }): Promise
       signal: AbortSignal.timeout(8000),
     })
   ).json()) as { data?: { token?: string } };
-  if (!url || !auth.data?.token) throw new Error("kick");
+  if (!url || !auth.data?.token || signal.aborted) throw new Error("kick");
   const Socket = WebSocket as unknown as new (address: string, options?: { headers?: Record<string, string> }) => WebSocket;
   await new Promise<void>((resolve) => {
     const ws = new Socket(url, { headers: { Origin: "https://kick.com" } });
@@ -120,14 +126,13 @@ async function listen(found: { channelId: number; chatroomId: number }): Promise
     const history = setInterval(() => {
       void pullHistory(found.channelId).catch(() => undefined);
     }, 8000);
-    const idle = setInterval(() => {
-      if (Date.now() - lastRead > IDLE_MS) ws.close();
-    }, 5000);
     const finish = () => {
       clearInterval(history);
-      clearInterval(idle);
+      signal.removeEventListener("abort", finish);
       resolve();
     };
+    signal.addEventListener("abort", () => ws.close(), { once: true });
+    signal.addEventListener("abort", finish, { once: true });
     ws.addEventListener("open", () => {
       ws.send(JSON.stringify({ id: 1, connect: { token: auth.data?.token, name: "js" } }));
     });
@@ -153,34 +158,44 @@ async function listen(found: { channelId: number; chatroomId: number }): Promise
   });
 }
 
-async function watchLoop() {
-  while (Date.now() - lastRead < IDLE_MS) {
-    try {
-      const found = await lookupRoom();
-      if (!found) {
-        feed = { ...feed, status: "waiting" };
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        continue;
+async function watchLoop(signal: AbortSignal) {
+  try {
+    while (!signal.aborted) {
+      try {
+        const found = await lookupRoom();
+        if (signal.aborted) return;
+        if (!found) {
+          feed = { ...feed, status: "waiting" };
+          await sleep(4000, signal);
+          continue;
+        }
+        feed = { ...feed, status: feed.status === "live" ? "live" : "connecting" };
+        await listen(found, signal);
+        if (signal.aborted) return;
+        feed = { ...feed, status: "connecting" };
+        await sleep(2000, signal);
+      } catch {
+        if (signal.aborted) return;
+        feed = { ...feed, status: "connecting" };
+        await sleep(3000, signal);
       }
-      feed = { ...feed, status: feed.status === "live" ? "live" : "connecting" };
-      await listen(found);
-      if (Date.now() - lastRead > IDLE_MS) break;
-      feed = { ...feed, status: "connecting" };
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-    } catch {
-      feed = { ...feed, status: "connecting" };
-      await new Promise((resolve) => setTimeout(resolve, 3000));
     }
+  } finally {
+    primed = false;
+    feed = { ...feed, status: "waiting" };
   }
-  feed = { ...feed, status: "waiting" };
+}
+
+const presence = createPresence(watchLoop);
+
+export function retainKick(signal: AbortSignal): void {
+  presence.retain(signal);
+}
+
+export function kickLinesSince(since: number): KickChatLine[] {
+  return feed.lines.filter((line) => (arrived.get(line.id) ?? 0) > since);
 }
 
 export async function readKickChat(): Promise<{ status: Feed["status"]; lines: KickChatLine[] }> {
-  lastRead = Date.now();
-  if (!watch) {
-    watch = watchLoop().finally(() => {
-      watch = null;
-    });
-  }
   return { status: feed.status, lines: feed.lines.slice(-80) };
 }

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { buildChatPieces, linkParts, mentionsEmpress, parseTwitchEmoteTag, type EmoteImage, type TwitchEmoteSpan } from "@/lib/vr/chat-text";
-import { startParcelGhost, type GhostStatus } from "@/lib/vr/ghost";
+import type { GhostStatus } from "@/lib/vr/ghost";
 import { STATIONS, stationById, type NowPlaying } from "@/lib/vr/stations";
 import { loadTwitchEmotes } from "@/lib/vr/twitch-emotes";
 import ImagesPanel from "./ImagesPanel";
@@ -152,76 +152,104 @@ function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function connectX(onLine: (line: Line) => void, onStatus: (status: string) => void, onReset: () => void): () => void {
+type LiveLine = {
+  id: string;
+  source: "x" | "kick" | "dcl";
+  name: string;
+  text: string;
+  at: number;
+  address?: string;
+};
+
+type LiveStatus = {
+  x: "live" | "waiting";
+  kick: "live" | "connecting" | "waiting";
+  dcl: GhostStatus;
+};
+
+function connectLive(
+  since: number,
+  onHello: (since: number) => void,
+  onLine: (line: LiveLine) => void,
+  onStatus: (status: LiveStatus) => void,
+): () => void {
+  const controller = new AbortController();
   let stopped = false;
-  let retry: ReturnType<typeof setTimeout> | null = null;
-  let broadcast = "";
+  let cursor = since;
 
-  const show = (line: { id: string; name: string; text: string; at: number }) => {
-    if (line.id && line.text) onLine({ id: line.id, source: "x", name: line.name || "X", text: line.text, at: line.at || Date.now() });
-  };
-
-  const run = async () => {
-    if (stopped) return;
+  const apply = (event: string, raw: string) => {
+    let body: unknown;
     try {
-      const response = await fetch("/api/vr/x-chat", { cache: "no-store", signal: AbortSignal.timeout(12000) });
-      if (stopped) return;
-      if (!response.ok) throw new Error("x");
-      const body = (await response.json()) as {
-        status?: string;
-        broadcast?: string;
-        lines?: { id: string; name: string; text: string; at: number }[];
-      };
-      const nextBroadcast = body.broadcast || "";
-      if (broadcast && nextBroadcast && broadcast !== nextBroadcast) onReset();
-      if (nextBroadcast) broadcast = nextBroadcast;
-      onStatus(body.status === "live" && nextBroadcast ? "X Live" : broadcast ? "X reconnecting" : "X waiting");
-      for (const line of body.lines ?? []) show(line);
-      retry = setTimeout(() => void run(), 3000);
+      body = JSON.parse(raw);
     } catch {
-      if (stopped) return;
-      onStatus(broadcast ? "X reconnecting" : "X waiting");
-      retry = setTimeout(() => void run(), 3000);
+      return;
     }
-  };
-
-  void run();
-  return () => {
-    stopped = true;
-    if (retry) clearTimeout(retry);
-  };
-}
-
-function connectKick(onLine: (line: Line) => void, onStatus: (status: string) => void): () => void {
-  let stopped = false;
-  let retry: ReturnType<typeof setTimeout> | null = null;
-
-  const run = async () => {
-    if (stopped) return;
-    try {
-      const response = await fetch("/api/vr/kick-chat", { cache: "no-store", signal: AbortSignal.timeout(12000) });
-      if (stopped) return;
-      if (!response.ok) throw new Error("kick");
-      const body = (await response.json()) as {
-        status?: string;
-        lines?: { id: string; name: string; text: string; at: number }[];
-      };
-      onStatus(body.status === "live" ? "Kick Live" : "Kick connecting");
-      for (const line of body.lines ?? []) {
-        if (line.id && line.text) onLine({ id: line.id, source: "kick", name: line.name || "Kick", text: line.text, at: line.at || Date.now() });
+    if (!body || typeof body !== "object") return;
+    if (event === "hello") {
+      const next = (body as { since?: number }).since;
+      if (typeof next === "number" && Number.isFinite(next)) {
+        cursor = next;
+        onHello(next);
       }
-      retry = setTimeout(() => void run(), 3000);
-    } catch {
-      if (stopped) return;
-      onStatus("Kick connecting");
-      retry = setTimeout(() => void run(), 3000);
+      return;
+    }
+    if (event === "line") {
+      const line = body as LiveLine;
+      if (!line.id || !line.text || (line.source !== "x" && line.source !== "kick" && line.source !== "dcl")) return;
+      onLine({ ...line, name: line.name || line.source, at: line.at || Date.now() });
+      return;
+    }
+    if (event === "status") {
+      const status = body as LiveStatus;
+      if (!status.dcl || (status.x !== "live" && status.x !== "waiting")) return;
+      if (status.kick !== "live" && status.kick !== "connecting" && status.kick !== "waiting") return;
+      onStatus(status);
+    }
+  };
+
+  const run = async () => {
+    while (!stopped) {
+      try {
+        const query = cursor ? `?since=${encodeURIComponent(String(cursor))}` : "";
+        const response = await fetch(`/api/vr/live${query}`, {
+          cache: "no-store",
+          signal: controller.signal,
+          headers: { accept: "text/event-stream" },
+        });
+        if (stopped) return;
+        if (response.status === 401) return;
+        if (!response.ok || !response.body) throw new Error("live");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (!stopped) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() ?? "";
+          for (const part of parts) {
+            let event = "message";
+            const data: string[] = [];
+            for (const row of part.split("\n")) {
+              if (!row || row.startsWith(":")) continue;
+              if (row.startsWith("event:")) event = row.slice(6).trim();
+              else if (row.startsWith("data:")) data.push(row.slice(5).trim());
+            }
+            if (data.length) apply(event, data.join("\n"));
+          }
+        }
+      } catch {
+        if (stopped || controller.signal.aborted) return;
+      }
+      if (!stopped) await new Promise((resolve) => setTimeout(resolve, 300));
     }
   };
 
   void run();
   return () => {
     stopped = true;
-    if (retry) clearTimeout(retry);
+    controller.abort();
   };
 }
 
@@ -340,11 +368,11 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   const seenIds = useRef(new Set<string>());
   const filterSeen = useRef<Filter>("all");
   const names = useRef(new Map<string, string>());
-  const lineSeq = useRef(0);
   const savedScroll = useRef(0);
   const leftLive = useRef(false);
   const lang = useRef("en");
   const translateOn = useRef(true);
+  const chatSince = useRef(0);
 
   useEffect(() => {
     lang.current = (navigator.language || "en").split("-")[0] || "en";
@@ -426,34 +454,50 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    const stop = startParcelGhost({
-      onStatus: setDcl,
-      onChat: (chat) => {
-        const known = names.current.get(chat.address);
-        const line: Line = {
-          id: `dcl-${chat.at}-${lineSeq.current++}`,
-          source: "dcl",
-          name: known || (chat.address.startsWith("0x") ? `${chat.address.slice(0, 6)}…${chat.address.slice(-4)}` : chat.address || "Someone"),
-          address: chat.address.startsWith("0x") ? chat.address : undefined,
-          text: chat.text,
-          at: chat.at,
-        };
-        pushLine(line);
-        if (line.address && !names.current.has(line.address)) {
-          names.current.set(line.address, line.name);
-          const address = line.address;
-          void fetch(`/api/vr/name?address=${address}`).then(async (response) => {
-            if (!response.ok) return;
-            const body = (await response.json()) as { name?: string };
-            if (!body.name) return;
-            names.current.set(address, body.name);
-            setLines((current) => current.map((item) => (item.address === address ? { ...item, name: body.name! } : item)));
-          });
-        }
+    if (!open) {
+      chatSince.current = 0;
+      return;
+    }
+    return connectLive(
+      chatSince.current,
+      (since) => {
+        chatSince.current = since;
       },
-    });
-    return stop;
+      (line) => {
+        if (line.source !== "dcl") {
+          pushLine({ id: line.id, source: line.source, name: line.name, text: line.text, at: line.at });
+          return;
+        }
+        const address = line.address?.startsWith("0x") ? line.address : undefined;
+        const known = address ? names.current.get(address) : undefined;
+        pushLine({
+          id: line.id,
+          source: "dcl",
+          name: known || line.name,
+          address,
+          text: line.text,
+          at: line.at,
+        });
+        if (!address || names.current.has(address)) return;
+        names.current.set(address, known || line.name);
+        void fetch(`/api/vr/name?address=${address}`).then(async (response) => {
+          if (!response.ok) return;
+          const body = (await response.json()) as { name?: string };
+          if (!body.name) return;
+          names.current.set(address, body.name);
+          setLines((current) => current.map((item) => (item.address === address ? { ...item, name: body.name! } : item)));
+        });
+      },
+      (status) => {
+        setXStatus(status.x === "live" ? "X Live" : "X waiting");
+        setKickStatus(status.kick === "live" ? "Kick Live" : "Kick connecting");
+        setDcl({
+          phase: status.dcl.phase === "live" || status.dcl.phase === "error" ? status.dcl.phase : "connecting",
+          detail: status.dcl.detail || "Opening the atelier",
+          peers: status.dcl.peers ?? 0,
+        });
+      },
+    );
   }, [open, attempt]);
 
   useEffect(() => {
@@ -472,25 +516,6 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
     return connectTwitch(
       (line) => pushLine(line),
       setTwitchStatus,
-    );
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    return connectKick((line) => pushLine(line), setKickStatus);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    return connectX(
-      (line) => pushLine(line),
-      setXStatus,
-      () => {
-        for (const id of [...knownIds.current]) {
-          if (id.startsWith("x-")) knownIds.current.delete(id);
-        }
-        setLines((current) => current.filter((item) => item.source !== "x"));
-      },
     );
   }, [open]);
 
