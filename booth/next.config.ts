@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    root: process.cwd(),
+  },
   serverExternalPackages: ["@livekit/rtc-node", "@livekit/rtc-ffi-bindings"],
   async rewrites() {
     return [

@@ -97,7 +97,36 @@ function codePointOffsets(text: string): number[] {
   return bounds;
 }
 
+const KICK_EMOTE = /\[emote:(\d+):([^\]]+)\]/g;
+
+function piecesWithKickEmotes(text: string, extras: ReadonlyMap<string, EmoteImage>): ChatPiece[] {
+  const pieces: ChatPiece[] = [];
+  let last = 0;
+  for (const match of text.matchAll(KICK_EMOTE)) {
+    const index = match.index ?? 0;
+    if (index > last) pieces.push(...plainChatPieces(text.slice(last, index), [], extras));
+    pieces.push({
+      kind: "emote",
+      name: match[2],
+      src: `https://files.kick.com/emotes/${match[1]}/fullsize`,
+    });
+    last = index + match[0].length;
+  }
+  if (last === 0) return plainChatPieces(text, [], extras);
+  if (last < text.length) pieces.push(...plainChatPieces(text.slice(last), [], extras));
+  return pieces;
+}
+
 export function buildChatPieces(
+  text: string,
+  ranges: TwitchEmoteSpan[],
+  extras: ReadonlyMap<string, EmoteImage>,
+): ChatPiece[] {
+  if (/\[emote:\d+:[^\]]+\]/.test(text)) return piecesWithKickEmotes(text, extras);
+  return plainChatPieces(text, ranges, extras);
+}
+
+function plainChatPieces(
   text: string,
   ranges: TwitchEmoteSpan[],
   extras: ReadonlyMap<string, EmoteImage>,

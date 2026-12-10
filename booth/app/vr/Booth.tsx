@@ -8,7 +8,7 @@ import { STATIONS, stationById, type NowPlaying } from "@/lib/vr/stations";
 import { loadTwitchEmotes } from "@/lib/vr/twitch-emotes";
 import ImagesPanel from "./ImagesPanel";
 
-type Source = "dcl" | "twitch" | "x";
+type Source = "dcl" | "twitch" | "x" | "kick";
 type Filter = "all" | Source;
 type Panel = "live" | "images";
 
@@ -25,40 +25,20 @@ type Line = {
 
 const EMPTY_NOW: NowPlaying = { line: "Loading the current track", detail: "", art: "", next: "" };
 const NO_EMOTES: ReadonlyMap<string, EmoteImage> = new Map();
-const CHAT_KEY = "atelier-chat-log";
-const CHAT_KEEP_MS = 36 * 60 * 60 * 1000;
+const PLACEHOLDER_SONG = new Set(["", "On air", "Now playing unavailable", "Loading the current track"]);
 
-function isSavedLine(value: unknown): value is Line {
-  if (!value || typeof value !== "object") return false;
-  const line = value as Line;
-  return (
-    (line.source === "dcl" || line.source === "twitch" || line.source === "x") &&
-    typeof line.id === "string" &&
-    typeof line.name === "string" &&
-    typeof line.text === "string" &&
-    typeof line.at === "number"
-  );
+function keepSong(current: NowPlaying, next: NowPlaying): NowPlaying {
+  const currentReal = !PLACEHOLDER_SONG.has(current.line);
+  const nextReal = !PLACEHOLDER_SONG.has(next.line);
+  if (!nextReal && currentReal) return current;
+  return next;
 }
 
-function loadSavedLines(): Line[] {
-  try {
-    const raw = localStorage.getItem(CHAT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as { savedAt?: number; lines?: unknown };
-    if (!parsed?.savedAt || Date.now() - parsed.savedAt > CHAT_KEEP_MS) return [];
-    if (!Array.isArray(parsed.lines)) return [];
-    return parsed.lines.filter(isSavedLine).filter((line) => line.source !== "x").slice(-200);
-  } catch {
-    return [];
-  }
-}
-
-function saveLines(lines: Line[]) {
-  try {
-    localStorage.setItem(CHAT_KEY, JSON.stringify({ savedAt: Date.now(), lines: lines.filter((line) => line.source !== "x").slice(-200) }));
-  } catch {
-    /* the headset can block storage; the live list still stays in the page */
-  }
+function sourceLabel(source: Source): string {
+  if (source === "dcl") return "DCL";
+  if (source === "twitch") return "Twitch";
+  if (source === "x") return "X";
+  return "Kick";
 }
 
 let audioCtx: AudioContext | null = null;
@@ -186,24 +166,48 @@ function connectX(onLine: (line: Line) => void, onStatus: (status: string) => vo
         broadcast?: string;
         lines?: { id: string; name: string; text: string; at: number }[];
       };
-      const live = body.status === "live" && Boolean(body.broadcast);
-      if (!live) {
-        if (broadcast) {
-          broadcast = "";
-          onReset();
-        }
-        onStatus("X waiting");
-        retry = setTimeout(() => void run(), 3000);
-        return;
-      }
-      if (broadcast && broadcast !== body.broadcast) onReset();
-      broadcast = body.broadcast || "";
-      onStatus("X Live");
+      const nextBroadcast = body.broadcast || "";
+      if (broadcast && nextBroadcast && broadcast !== nextBroadcast) onReset();
+      if (nextBroadcast) broadcast = nextBroadcast;
+      onStatus(body.status === "live" && nextBroadcast ? "X Live" : broadcast ? "X reconnecting" : "X waiting");
       for (const line of body.lines ?? []) show(line);
       retry = setTimeout(() => void run(), 3000);
     } catch {
       if (stopped) return;
       onStatus(broadcast ? "X reconnecting" : "X waiting");
+      retry = setTimeout(() => void run(), 3000);
+    }
+  };
+
+  void run();
+  return () => {
+    stopped = true;
+    if (retry) clearTimeout(retry);
+  };
+}
+
+function connectKick(onLine: (line: Line) => void, onStatus: (status: string) => void): () => void {
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+
+  const run = async () => {
+    if (stopped) return;
+    try {
+      const response = await fetch("/api/vr/kick-chat", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+      if (stopped) return;
+      if (!response.ok) throw new Error("kick");
+      const body = (await response.json()) as {
+        status?: string;
+        lines?: { id: string; name: string; text: string; at: number }[];
+      };
+      onStatus(body.status === "live" ? "Kick Live" : "Kick connecting");
+      for (const line of body.lines ?? []) {
+        if (line.id && line.text) onLine({ id: line.id, source: "kick", name: line.name || "Kick", text: line.text, at: line.at || Date.now() });
+      }
+      retry = setTimeout(() => void run(), 3000);
+    } catch {
+      if (stopped) return;
+      onStatus("Kick connecting");
       retry = setTimeout(() => void run(), 3000);
     }
   };
@@ -309,6 +313,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   });
   const [twitchStatus, setTwitchStatus] = useState("Twitch off until the page opens");
   const [xStatus, setXStatus] = useState("X waiting");
+  const [kickStatus, setKickStatus] = useState("Kick connecting");
   const [stationId, setStationId] = useState(STATIONS[0].id);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.8);
@@ -325,7 +330,6 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   const songBox = useRef<HTMLSpanElement>(null);
   const [songScroll, setSongScroll] = useState(false);
   const stickToBottom = useRef(true);
-  const chatReady = useRef(false);
   const knownIds = useRef(new Set<string>());
   const seenIds = useRef(new Set<string>());
   const filterSeen = useRef<Filter>("all");
@@ -347,7 +351,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   const pushLine = (line: Line) => {
     if (knownIds.current.has(line.id)) return;
     knownIds.current.add(line.id);
-    setLines((current) => [...current.slice(-199), line]);
+    setLines((current) => [...current, line].sort((a, b) => a.at - b.at).slice(-200));
     if (mentionsEmpress(line.text)) pingMention();
     queueTranslation(line.id, line.text);
   };
@@ -408,23 +412,12 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    const saved = loadSavedLines();
-    chatReady.current = true;
-    for (const line of saved) knownIds.current.add(line.id);
-    if (saved.length === 0) return;
-    setLines((current) => {
-      const ids = new Set(current.map((item) => item.id));
-      const extra = saved.filter((item) => !ids.has(item.id));
-      if (extra.length === 0) return current;
-      return [...extra, ...current].sort((a, b) => a.at - b.at).slice(-200);
-    });
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !chatReady.current || lines.length === 0) return;
-    saveLines(lines);
-  }, [lines, open]);
+    try {
+      window.localStorage.removeItem("atelier-chat-log");
+    } catch {
+      /* storage can be blocked; the live list still stays in this window */
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -478,6 +471,11 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
 
   useEffect(() => {
     if (!open) return;
+    return connectKick((line) => pushLine(line), setKickStatus);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     return connectX(
       (line) => pushLine(line),
       setXStatus,
@@ -494,14 +492,19 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
     if (!open) return;
     let cancelled = false;
     const load = () => {
-      void fetch(`/api/vr/now-playing?id=${stationId}`).then(async (response) => {
-        if (!response.ok || cancelled) return;
-        setNow((await response.json()) as NowPlaying);
-      });
+      void fetch(`/api/vr/now-playing?id=${stationId}`, { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok || cancelled) return;
+          const next = (await response.json()) as NowPlaying;
+          setNow((current) => keepSong(current, next));
+        })
+        .catch(() => undefined);
     };
     load();
+    const timer = window.setInterval(load, 15000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [open, stationId]);
 
@@ -744,6 +747,9 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
           <p className="vr-pill">
             X <span className={xStatus.startsWith("X Live") ? "vr-hot" : ""}>{xStatus === "X Live" ? "Live" : xStatus === "X waiting" ? "Waiting" : xStatus === "X reconnecting" ? "Connecting" : "Off"}</span>
           </p>
+          <p className="vr-pill">
+            Kick <span className={kickStatus.startsWith("Kick Live") ? "vr-hot" : ""}>{kickStatus.startsWith("Kick Live") ? "Live" : "Connecting"}</span>
+          </p>
         </div>
       </div>
       <div className="vr-tabs" role="tablist" aria-label="Booth">
@@ -777,14 +783,14 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
         <section className="vr-chat">
           <div className="vr-bar">
             <div className="vr-filters">
-              {(["all", "dcl", "twitch", "x"] as const).map((item) => (
+              {(["all", "dcl", "twitch", "x", "kick"] as const).map((item) => (
                 <button
                   key={item}
                   type="button"
                   className={filter === item ? "vr-chip is-on" : "vr-chip"}
                   onClick={() => setFilter(item)}
                 >
-                  {item === "all" ? "All" : item === "dcl" ? "DCL" : item === "twitch" ? "Twitch" : "X"}
+                  {item === "all" ? "All" : sourceLabel(item)}
                 </button>
               ))}
               <button
@@ -811,13 +817,13 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
             <div className="vr-stream" ref={scroller}>
               {visible.length === 0 ? (
                 <p className="vr-muted">
-                  Text from people at the atelier, Twitch, and X show up here.
+                  Text from people at the atelier, Twitch, X, and Kick show up here.
                 </p>
               ) : (
                 visible.map((line) => (
                   <article key={line.id} className={mentionsEmpress(line.text) ? "vr-line is-mention" : "vr-line"}>
                     <p className={`vr-meta vr-meta-${line.source}`}>
-                      <span className="vr-src">{line.source === "dcl" ? "DCL" : line.source === "twitch" ? "Twitch" : "X"}</span>
+                      <span className="vr-src">{sourceLabel(line.source)}</span>
                       <span className="vr-dot"> · </span>
                       <span className="vr-name">{line.name}</span>
                       <span className="vr-dot"> · </span>
@@ -896,7 +902,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
             {now.art.startsWith("https://") ? <img className="vr-art" src={now.art} alt="" /> : null}
             <span className="vr-songbox" ref={songBox} title={songText}>
               <span className="vr-songmeasure">{songText}</span>
-              <span className={songScroll ? "vr-songline is-scroll" : "vr-songline"}>
+              <span key={songText} className={songScroll ? "vr-songline is-scroll" : "vr-songline"}>
                 <span className="vr-songcopy">{songText}</span>
                 {songScroll ? (
                   <span className="vr-songcopy" aria-hidden="true">

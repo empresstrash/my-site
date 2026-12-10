@@ -103,10 +103,7 @@ async function findLive(): Promise<Live | null> {
   );
   running.sort((a, b) => Number(b.row?.start_ms || b.row?.created_at_ms || 0) - Number(a.row?.start_ms || a.row?.created_at_ms || 0));
   const live = running[0];
-  if (!live?.row?.media_key) {
-    rememberedBroadcast = null;
-    return null;
-  }
+  if (!live?.row?.media_key) return null;
   rememberedBroadcast = live.id;
   return { id: live.id, mediaKey: live.row.media_key };
 }
@@ -210,22 +207,35 @@ function rememberLine(line: XChatLine) {
 }
 
 async function watchLoop() {
+  let misses = 0;
   for (;;) {
     try {
       const live = await findLive();
       if (!live) {
-        feed = { status: "waiting", broadcast: "", lines: [] };
+        misses += 1;
+        if (misses >= 3 && feed.broadcast) {
+          const running = await broadcastStillRunning(feed.broadcast);
+          if (running === false) {
+            activeRead?.abort();
+            rememberedBroadcast = null;
+            feed = { status: "waiting", broadcast: "", lines: feed.lines };
+          }
+        }
         await new Promise((resolve) => setTimeout(resolve, 2000));
         continue;
       }
-      if (feed.broadcast !== live.id) feed = { status: "live", broadcast: live.id, lines: [] };
+      misses = 0;
+      if (feed.broadcast !== live.id) {
+        activeRead?.abort();
+        feed = { status: "live", broadcast: live.id, lines: [] };
+      } else {
+        feed = { ...feed, status: "live", broadcast: live.id };
+      }
       const session = await sessionId(live);
       if (!session) {
-        feed = { ...feed, status: "live", broadcast: live.id };
         await new Promise((resolve) => setTimeout(resolve, 2000));
         continue;
       }
-      feed = { ...feed, status: "live", broadcast: live.id };
       await readLiveChat(live.id, session);
       await new Promise((resolve) => setTimeout(resolve, 1000));
     } catch {
@@ -236,21 +246,6 @@ async function watchLoop() {
 
 export async function readXChat(): Promise<{ status: "live" | "waiting"; broadcast?: string; lines: XChatLine[] }> {
   if (!watch) watch = watchLoop();
-  try {
-    const fresh = await Promise.race([
-      findLive().then((live) => ({ live, answered: true as const })),
-      new Promise<{ live: null; answered: false }>((resolve) => setTimeout(() => resolve({ live: null, answered: false }), 4000)),
-    ]);
-    if (fresh.answered && !fresh.live) {
-      if (feed.broadcast || feed.lines.length) activeRead?.abort();
-      feed = { status: "waiting", broadcast: "", lines: [] };
-    } else if (fresh.answered && fresh.live && feed.broadcast !== fresh.live.id) {
-      activeRead?.abort();
-      feed = { status: "live", broadcast: fresh.live.id, lines: [] };
-    }
-  } catch {
-    /* keep the last look if X does not answer this refresh */
-  }
   return {
     status: feed.status,
     broadcast: feed.broadcast || undefined,

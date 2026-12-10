@@ -263,6 +263,10 @@ a.vr-draw-link {
   color: #8ecbff;
 }
 
+.vr-meta-kick .vr-src {
+  color: #53fc18;
+}
+
 .vr-name {
   font-weight: 700;
 }
@@ -277,6 +281,10 @@ a.vr-draw-link {
 
 .vr-meta-x .vr-name {
   color: #d6eeff;
+}
+
+.vr-meta-kick .vr-name {
+  color: #b6ffb0;
 }
 
 .vr-time {
