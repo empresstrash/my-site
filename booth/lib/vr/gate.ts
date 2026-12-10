@@ -10,7 +10,7 @@ function boothPassword(): string | null {
 }
 
 function localBooth(): boolean {
-  return process.env.NODE_ENV !== "production";
+  return process.env.VR_BOOTH_DEV === "1" && process.env.NODE_ENV !== "production";
 }
 
 export function passwordMatches(input: string): boolean {
@@ -18,8 +18,8 @@ export function passwordMatches(input: string): boolean {
   const expected = boothPassword();
   if (!expected) return false;
   const given = input.trim();
-  const a = Buffer.from(given.toLowerCase());
-  const b = Buffer.from(expected.toLowerCase());
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }

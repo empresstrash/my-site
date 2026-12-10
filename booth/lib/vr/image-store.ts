@@ -120,9 +120,13 @@ function toPublic(image: StoredImage, seat: string): BoothImage {
 }
 
 export async function listLocalImages(seat: string): Promise<BoothImage[]> {
+  if (!/^[a-f0-9]{32}$/.test(seat)) return [];
   if (databaseImages()) return listDbImages(seat);
   const images = await readManifest();
-  return images.map((image) => toPublic(image, seat)).sort((a, b) => b.at - a.at);
+  return images
+    .filter((image) => image.owner === seat)
+    .map((image) => toPublic(image, seat))
+    .sort((a, b) => b.at - a.at);
 }
 
 export async function saveLocalImage(originalName: string, bytes: Uint8Array, seat: string): Promise<BoothImage | ImageFailure> {
@@ -177,9 +181,10 @@ export async function saveLocalImage(originalName: string, bytes: Uint8Array, se
   });
 }
 
-export async function readLocalImage(id: string): Promise<{ image: StoredImage; bytes: Buffer } | null> {
+export async function readLocalImage(id: string, seat: string): Promise<{ image: StoredImage; bytes: Buffer } | null> {
+  if (!/^[a-f0-9]{32}$/.test(seat)) return null;
   if (databaseImages()) {
-    const found = await readDbImage(id);
+    const found = await readDbImage(id, seat);
     if (!found) return null;
     return {
       image: {
@@ -195,7 +200,7 @@ export async function readLocalImage(id: string): Promise<{ image: StoredImage; 
   }
   if (!/^[a-f0-9]{16}$/.test(id)) return null;
   const images = await readManifest();
-  const image = images.find((item) => item.id === id);
+  const image = images.find((item) => item.id === id && item.owner === seat);
   if (!image) return null;
   try {
     const bytes = await readFile(path.join(filesDir, image.file));
@@ -262,7 +267,8 @@ async function collectBlobImages(seatHolder = ""): Promise<BoothImage[]> {
 }
 
 export async function listBlobImages(seat: string): Promise<BoothImage[]> {
-  return (await collectBlobImages(seat)).slice(0, MAX_IMAGE_COUNT);
+  if (!/^[a-f0-9]{32}$/.test(seat)) return [];
+  return (await collectBlobImages(seat)).filter((image) => image.mine).slice(0, MAX_IMAGE_COUNT);
 }
 
 export async function prepareBlobUpload(seat: string, originalName: string) {
@@ -298,18 +304,18 @@ export async function prepareBlobUpload(seat: string, originalName: string) {
   };
 }
 
-// Reading a picture needs the same booth cookie as the list and the upload.
-export async function openImage(id: string): Promise<Response> {
+export async function openImage(id: string, seat: string): Promise<Response> {
+  if (!/^[a-f0-9]{32}$/.test(seat)) return imageJson({ error: "The booth is locked." }, 401);
   const mode = imageStorageMode();
   if (mode === "file") {
-    const found = await readLocalImage(id);
+    const found = await readLocalImage(id, seat);
     if (!found) return imageJson({ error: "That image is gone." }, 404);
     return fileResponse(found.bytes, found.image.contentType);
   }
   if (mode !== "blob") return imageJson({ error: "That image is gone." }, 404);
   const pathname = decodePathId(id);
   const kind = pathname ? kindFromName(pathname) : null;
-  if (!pathname || !kind) return imageJson({ error: "That image is gone." }, 404);
+  if (!pathname || !kind || ownerFromPath(pathname) !== seat) return imageJson({ error: "That image is gone." }, 404);
   let result;
   try {
     result = await get(pathname, { access: "private" });

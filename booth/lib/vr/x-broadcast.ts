@@ -149,6 +149,7 @@ async function readLiveChat(broadcastId: string, session: string): Promise<void>
   activeRead = controller;
   const timer = setTimeout(() => controller.abort(), 20000);
   const watch = setInterval(() => {
+    if (Date.now() - lastRead > 90_000) controller.abort();
     void broadcastStillRunning(broadcastId)
       .then((running) => {
         if (running === false) controller.abort();
@@ -200,6 +201,7 @@ type XFeed = { status: "live" | "waiting"; broadcast: string; lines: XChatLine[]
 let feed: XFeed = { status: "waiting", broadcast: "", lines: [] };
 let watch: Promise<void> | null = null;
 let activeRead: AbortController | null = null;
+let lastRead = 0;
 
 function rememberLine(line: XChatLine) {
   if (feed.lines.some((item) => item.id === line.id)) return;
@@ -208,7 +210,7 @@ function rememberLine(line: XChatLine) {
 
 async function watchLoop() {
   let misses = 0;
-  for (;;) {
+  while (Date.now() - lastRead < 90_000) {
     try {
       const live = await findLive();
       if (!live) {
@@ -245,7 +247,13 @@ async function watchLoop() {
 }
 
 export async function readXChat(): Promise<{ status: "live" | "waiting"; broadcast?: string; lines: XChatLine[] }> {
-  if (!watch) watch = watchLoop();
+  lastRead = Date.now();
+  if (!watch) {
+    watch = watchLoop().finally(() => {
+      watch = null;
+      activeRead?.abort();
+    });
+  }
   return {
     status: feed.status,
     broadcast: feed.broadcast || undefined,

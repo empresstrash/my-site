@@ -21,6 +21,7 @@ export type NowPlaying = {
   detail: string;
   art: string;
   next: string;
+  endsIn: number | null;
 };
 
 export const STATIONS: Station[] = [

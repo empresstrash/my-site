@@ -1,6 +1,11 @@
 import { stationById, type NowPlaying } from "@/lib/vr/stations";
 
-const EMPTY: NowPlaying = { line: "Now playing unavailable", detail: "", art: "", next: "" };
+const EMPTY: NowPlaying = { line: "Now playing unavailable", detail: "", art: "", next: "", endsIn: null };
+
+function endsInSeconds(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return Math.round(value);
+}
 
 type NtsTrack = {
   artist?: string;
@@ -15,7 +20,7 @@ function trackLabel(track: NtsTrack): string {
   return [track.artist, track.title].filter(Boolean).join(" — ") || "On air";
 }
 
-function trackAt(tracks: NtsTrack[], elapsed: number): { current?: NtsTrack; next?: NtsTrack } {
+function trackAt(tracks: NtsTrack[], elapsed: number): { current?: NtsTrack; next?: NtsTrack; endsIn: number | null } {
   const ordered = tracks
     .map((track) => ({
       track,
@@ -23,12 +28,21 @@ function trackAt(tracks: NtsTrack[], elapsed: number): { current?: NtsTrack; nex
     }))
     .filter((item): item is { track: NtsTrack; start: number } => typeof item.start === "number")
     .sort((a, b) => a.start - b.start);
-  if (!ordered.length) return {};
+  if (!ordered.length) return { endsIn: null };
   let index = 0;
   for (let i = 0; i < ordered.length; i++) {
     if (ordered[i].start <= elapsed) index = i;
   }
-  return { current: ordered[index].track, next: ordered[index + 1]?.track };
+  const current = ordered[index];
+  const nextStart = ordered[index + 1]?.start;
+  const duration = current.track.duration ?? current.track.duration_estimate;
+  const endsIn =
+    typeof nextStart === "number"
+      ? nextStart - elapsed
+      : typeof duration === "number"
+        ? current.start + duration - elapsed
+        : null;
+  return { current: current.track, next: ordered[index + 1]?.track, endsIn: endsInSeconds(endsIn) };
 }
 
 function clean(value: string): string {
@@ -52,7 +66,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
   try {
     if (station.meta.kind === "azura") {
       const body = (await readJson(`https://radioislanegra.org/api/nowplaying/${station.meta.short}`)) as {
-        now_playing?: { song?: { artist?: string; title?: string; album?: string; art?: string; text?: string } };
+        now_playing?: { remaining?: number; song?: { artist?: string; title?: string; album?: string; art?: string; text?: string } };
         playing_next?: { song?: { artist?: string; title?: string; text?: string } };
       };
       const song = body.now_playing?.song;
@@ -62,6 +76,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
         detail: song?.album || station.blurb,
         art: song?.art || "",
         next: next?.text || [next?.artist, next?.title].filter(Boolean).join(" — "),
+        endsIn: endsInSeconds(body.now_playing?.remaining),
       };
     }
     if (station.meta.kind === "rp") {
@@ -77,6 +92,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
         detail: [body.album, body.year].filter(Boolean).join(" · ") || station.blurb,
         art: body.cover_med || "",
         next: "",
+        endsIn: null,
       };
     }
     if (station.meta.kind === "kexp") {
@@ -89,12 +105,13 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
         detail: play?.album || station.blurb,
         art: play?.image_uri || play?.thumbnail_uri || "",
         next: "",
+        endsIn: null,
       };
     }
     if (station.meta.kind === "fip") {
       const body = (await readJson("https://api.radiofrance.fr/livemeta/pull/7")) as {
         levels?: { position?: number; items?: string[] }[];
-        steps?: Record<string, { authors?: string; title?: string; titreAlbum?: string; anneeEditionMusique?: string; visual?: string }>;
+        steps?: Record<string, { authors?: string; title?: string; titreAlbum?: string; anneeEditionMusique?: string; visual?: string; end?: number }>;
       };
       const level = body.levels?.[0];
       const id = level?.items?.[level.position ?? 0];
@@ -104,11 +121,12 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
         detail: [step?.titreAlbum, step?.anneeEditionMusique].filter(Boolean).join(" · ") || station.blurb,
         art: step?.visual || "",
         next: "",
+        endsIn: endsInSeconds(typeof step?.end === "number" ? step.end - Date.now() / 1000 : null),
       };
     }
     if (station.meta.kind === "airtime") {
       const body = (await readJson(station.meta.info)) as {
-        tracks?: { current?: { type?: string; name?: string; metadata?: { artist_name?: string; track_title?: string; album_title?: string } } };
+        tracks?: { current?: { type?: string; ends?: string; name?: string; metadata?: { artist_name?: string; track_title?: string; album_title?: string } } };
         shows?: { current?: { name?: string } };
       };
       const current = body.tracks?.current;
@@ -121,6 +139,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
         detail: line === showName ? station.blurb : showName || station.blurb,
         art: "",
         next: "",
+        endsIn: endsInSeconds(current?.ends ? (Date.parse(current.ends) - Date.now()) / 1000 : null),
       };
     }
     if (station.meta.kind !== "nts") return { ...EMPTY, detail: station.blurb };
@@ -152,6 +171,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
       show?.now?.links?.find((link) => link.rel === "tracklist")?.href;
     let line = showName;
     let next = "";
+    let ntsEnds: number | null = null;
     if (tracklist && show?.now?.start_timestamp) {
       try {
         const started = Date.parse(show.now.start_timestamp);
@@ -161,6 +181,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
           const playing = trackAt(tracks.results ?? [], elapsed);
           if (playing.current) line = trackLabel(playing.current);
           if (playing.next) next = trackLabel(playing.next);
+          ntsEnds = playing.endsIn;
         }
       } catch {
         line = showName;
@@ -171,6 +192,7 @@ export async function nowPlaying(id: string): Promise<NowPlaying> {
       detail: line === showName ? description : showName,
       art: details?.media?.picture_large || "",
       next,
+      endsIn: ntsEnds,
     };
   } catch {
     return { ...EMPTY, detail: station.blurb };

@@ -24,13 +24,17 @@ export type RoomSnapshot = {
   lines: RoomLine[];
 };
 
+const IDLE_MS = 90_000;
+
 let snapshot: RoomSnapshot = {
   phase: "connecting",
   detail: "Opening the atelier",
   peers: 0,
   lines: [],
 };
-let started = false;
+let running = false;
+let watchGen = 0;
+let lastRead = 0;
 let activeRoom: { disconnect: () => Promise<void> } | null = null;
 
 function sleep(ms: number): Promise<void> {
@@ -177,32 +181,49 @@ async function joinOnce(): Promise<void> {
     const finish = () => {
       if (closed) return;
       closed = true;
+      clearInterval(idle);
       resolve();
     };
+    const idle = setInterval(() => {
+      if (Date.now() - lastRead <= IDLE_MS) return;
+      finish();
+      void room.disconnect().catch(() => undefined);
+    }, 5000);
     room.on(RoomEvent.Disconnected, finish);
   });
   await closeRoom();
 }
 
-async function loop() {
-  for (;;) {
-    if (snapshot.phase === "error") {
-      snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier" };
+async function loop(gen: number) {
+  try {
+    while (gen === watchGen && Date.now() - lastRead < IDLE_MS) {
+      if (snapshot.phase === "error") {
+        snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier" };
+      }
+      try {
+        await joinOnce();
+      } catch (error) {
+        console.error("dcl room", error);
+        snapshot = { ...snapshot, phase: "error", detail: roomDetail(error), peers: 0 };
+        await sleep(4000);
+      }
     }
-    try {
-      await joinOnce();
-    } catch (error) {
-      console.error("dcl room", error);
-      snapshot = { ...snapshot, phase: "error", detail: roomDetail(error), peers: 0 };
-      await sleep(4000);
+  } finally {
+    await closeRoom();
+    if (gen === watchGen) {
+      snapshot = { ...snapshot, phase: "connecting", detail: "Opening the atelier", peers: 0 };
     }
   }
 }
 
 export async function roomSnapshot(): Promise<RoomSnapshot> {
-  if (!started) {
-    started = true;
-    void loop();
+  lastRead = Date.now();
+  if (!running) {
+    running = true;
+    const gen = ++watchGen;
+    void loop(gen).finally(() => {
+      if (gen === watchGen) running = false;
+    });
   }
   const startedAt = Date.now();
   while (snapshot.phase !== "live" && Date.now() - startedAt < 7000) {

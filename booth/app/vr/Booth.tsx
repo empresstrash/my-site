@@ -23,7 +23,7 @@ type Line = {
   twitchEmotes?: TwitchEmoteSpan[];
 };
 
-const EMPTY_NOW: NowPlaying = { line: "Loading the current track", detail: "", art: "", next: "" };
+const EMPTY_NOW: NowPlaying = { line: "Loading the current track", detail: "", art: "", next: "", endsIn: null };
 const NO_EMOTES: ReadonlyMap<string, EmoteImage> = new Map();
 const PLACEHOLDER_SONG = new Set(["", "On air", "Now playing unavailable", "Loading the current track"]);
 
@@ -31,7 +31,13 @@ function keepSong(current: NowPlaying, next: NowPlaying): NowPlaying {
   const currentReal = !PLACEHOLDER_SONG.has(current.line);
   const nextReal = !PLACEHOLDER_SONG.has(next.line);
   if (!nextReal && currentReal) return current;
+  if (current.line === next.line && current.detail === next.detail && current.art === next.art && current.next === next.next) return current;
   return next;
+}
+
+function songWait(endsIn: number | null): number {
+  if (endsIn == null) return 60_000;
+  return Math.min(20 * 60 * 1000, Math.max(8_000, endsIn * 1000 + 1500));
 }
 
 function sourceLabel(source: Source): string {
@@ -491,20 +497,24 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    let timer = 0;
     const load = () => {
       void fetch(`/api/vr/now-playing?id=${stationId}`, { cache: "no-store" })
         .then(async (response) => {
           if (!response.ok || cancelled) return;
           const next = (await response.json()) as NowPlaying;
+          if (cancelled) return;
           setNow((current) => keepSong(current, next));
+          timer = window.setTimeout(load, songWait(next.endsIn));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) timer = window.setTimeout(load, 60_000);
+        });
     };
     load();
-    const timer = window.setInterval(load, 15000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [open, stationId]);
 

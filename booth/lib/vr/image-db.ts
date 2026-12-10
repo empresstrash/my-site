@@ -30,9 +30,11 @@ async function ensure(): Promise<void> {
 }
 
 export async function listDbImages(seat: string): Promise<BoothImage[]> {
+  if (!/^[a-f0-9]{32}$/.test(seat)) return [];
   await ensure();
   const result = await db().query<{ id: string; name: string; content_type: ImageKind; bytes: number; at: string; owner: string }>(
-    "select id, name, content_type, bytes, at, owner from booth_images order by at desc limit 40",
+    "select id, name, content_type, bytes, at, owner from booth_images where owner = $1 order by at desc limit 40",
+    [seat],
   );
   return result.rows.map((row) => ({
     id: row.id,
@@ -62,12 +64,12 @@ export async function saveDbImage(image: BoothImage, bytes: Uint8Array, owner: s
   );
 }
 
-export async function readDbImage(id: string): Promise<{ contentType: ImageKind; bytes: Buffer } | null> {
-  if (!/^[a-f0-9]{16}$/.test(id)) return null;
+export async function readDbImage(id: string, owner: string): Promise<{ contentType: ImageKind; bytes: Buffer } | null> {
+  if (!/^[a-f0-9]{16}$/.test(id) || !/^[a-f0-9]{32}$/.test(owner)) return null;
   await ensure();
   const result = await db().query<{ content_type: ImageKind; data: Buffer }>(
-    "select content_type, data from booth_images where id = $1",
-    [id],
+    "select content_type, data from booth_images where id = $1 and owner = $2",
+    [id, owner],
   );
   const row = result.rows[0];
   if (!row) return null;

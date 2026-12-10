@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { cookieIsValid, VR_COOKIE } from "@/lib/vr/gate";
+import { feedLimited } from "@/lib/vr/throttle";
 import { readXChat, xChatConfigured } from "@/lib/vr/x-broadcast";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,9 @@ export async function GET(request: Request) {
     return Response.json({ error: "locked" }, { status: 401 });
   }
   const url = new URL(request.url);
+  if (!url.searchParams.has("probe") && feedLimited(request, "x-chat")) {
+    return Response.json({ error: "slow" }, { status: 429, headers: { "cache-control": "no-store" } });
+  }
   if (url.searchParams.has("probe")) {
     return Response.json({ ready: xChatConfigured() });
   }
