@@ -21,7 +21,7 @@ export function isSpokenDclChat(message: string): boolean {
 }
 
 export function mentionsEmpress(text: string): boolean {
-  return /@\s*empresstrash\b/i.test(text) || /@\s*empress[\s._-]*trash\b/i.test(text);
+  return /empress/i.test(text);
 }
 
 export function parseTwitchEmoteTag(tag: string): TwitchEmoteSpan[] {
