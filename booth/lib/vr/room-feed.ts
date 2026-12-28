@@ -16,7 +16,7 @@ type SignedFetch = (
   },
 ) => Promise<Response>;
 
-export type RoomLine = { address: string; text: string; at: number };
+export type RoomLine = { id: string; address: string; text: string; at: number };
 
 export type RoomSnapshot = {
   phase: "connecting" | "live" | "error";
@@ -35,7 +35,12 @@ let activeRoom: { disconnect: () => Promise<void> } | null = null;
 const arrived = new Map<string, number>();
 
 function lineId(line: RoomLine): string {
-  return `${line.at}:${line.address}:${line.text}`;
+  return line.id;
+}
+
+function chatLineId(address: string, text: string, stamp: number, chatId?: string): string {
+  if (chatId) return `dcl-${chatId}`;
+  return `dcl-${address}-${stamp}-${text}`;
 }
 
 function roomDetail(error: unknown): string {
@@ -145,8 +150,10 @@ async function joinOnce(signal: AbortSignal): Promise<void> {
     const at = ms && Math.abs(Date.now() - ms) < 5 * 60 * 1000 ? ms : Date.now();
     const text = chat.message.trim().slice(0, 500);
     if (!text) return;
+    const who = address.startsWith("0x") ? address : address || "someone";
     remember({
-      address: address.startsWith("0x") ? address : address || "someone",
+      id: chatLineId(who, text, chat.timestamp || raw || 0, chat.id),
+      address: who,
       text,
       at,
     });

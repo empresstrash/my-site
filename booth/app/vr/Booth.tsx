@@ -289,8 +289,10 @@ function connectTwitch(onLine: (line: Line) => void, onStatus: (status: string) 
         const text = colon >= 0 ? raw.slice(colon + 2).replace(/\s+$/g, "") : "";
         if (!text) continue;
         const emoteTag = /(?:^|;)emotes=([^;]*)/.exec(tags)?.[1] ?? "";
+        const messageId = /(?:^|;)id=([^;]*)/.exec(tags)?.[1];
+        const sentAt = /(?:^|;)tmi-sent-ts=([^;]*)/.exec(tags)?.[1] ?? "";
         onLine({
-          id: `twitch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          id: messageId ? `twitch-${messageId}` : `twitch-${login || "twitch"}-${sentAt}-${text}`,
           source: "twitch",
           name: display || login || "twitch",
           text,
@@ -492,6 +494,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
         takeDcl(line);
       },
       (status) => {
+        streamLive = status.dcl.phase === "live";
         setXStatus(status.x === "live" ? "X Live" : "X waiting");
         setKickStatus(status.kick === "live" ? "Kick Live" : "Kick connecting");
         setDcl({
@@ -504,6 +507,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
     let polling = false;
     let pollStopped = false;
     let pollTimer = 0;
+    let streamLive = false;
     const poll = async () => {
       if (polling || pollStopped) return;
       polling = true;
@@ -518,7 +522,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
             phase?: GhostStatus["phase"];
             detail?: string;
             peers?: number;
-            lines?: { address?: string; text?: string; at?: number }[];
+            lines?: { id?: string; address?: string; text?: string; at?: number }[];
           };
           setDcl({
             phase: room.phase === "live" || room.phase === "error" ? room.phase : "connecting",
@@ -526,17 +530,17 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
             peers: room.peers ?? 0,
           });
           for (const line of room.lines ?? []) {
-            if (!line.text || !line.address) continue;
+            if (!line.id || !line.text || !line.address) continue;
             const at = line.at || Date.now();
             takeDcl({
-              id: `dcl-${at}-${line.address}-${line.text}`,
+              id: line.id,
               name: line.address.startsWith("0x") ? `${line.address.slice(0, 6)}…${line.address.slice(-4)}` : line.address,
               address: line.address,
               text: line.text,
               at,
             });
           }
-        } else {
+        } else if (!streamLive) {
           setDcl({ phase: "error", detail: "The atelier room did not open", peers: 0 });
         }
         if (kickResponse.ok) {
@@ -561,7 +565,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
           }
         }
       } catch {
-        setDcl({ phase: "error", detail: "The atelier room did not open", peers: 0 });
+        if (!streamLive) setDcl({ phase: "error", detail: "The atelier room did not open", peers: 0 });
       } finally {
         polling = false;
         if (!pollStopped) pollTimer = window.setTimeout(() => void poll(), 3000);

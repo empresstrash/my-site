@@ -72,7 +72,7 @@ export async function GET(request: Request) {
               at: item.at,
             })),
             ...roomLinesSince(since).map((item) => ({
-              id: `dcl-${item.at}-${item.address}-${item.text}`,
+              id: item.id,
               source: "dcl" as const,
               name: item.address.startsWith("0x") ? `${item.address.slice(0, 6)}…${item.address.slice(-4)}` : item.address,
               address: item.address,
