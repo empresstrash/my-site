@@ -351,6 +351,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   const [xStatus, setXStatus] = useState("X waiting");
   const [kickStatus, setKickStatus] = useState("Kick connecting");
   const [stationId, setStationId] = useState(STATIONS[0].id);
+  const [stationMenuOpen, setStationMenuOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.8);
   const [now, setNow] = useState<NowPlaying>(EMPTY_NOW);
@@ -363,6 +364,7 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
   const [panel, setPanel] = useState<Panel>("live");
   const audioRef = useRef<HTMLAudioElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const stationBox = useRef<HTMLDivElement>(null);
   const songBox = useRef<HTMLSpanElement>(null);
   const [songScroll, setSongScroll] = useState(false);
   const stickToBottom = useRef(true);
@@ -728,6 +730,31 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
 
   const station = stationById(stationId) ?? STATIONS[0];
   const groups = useMemo(() => [...new Set(STATIONS.map((item) => item.group))], []);
+
+  useEffect(() => {
+    if (!stationMenuOpen) return;
+    const close = (event: MouseEvent) => {
+      if (stationBox.current && !stationBox.current.contains(event.target as Node)) setStationMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setStationMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [stationMenuOpen]);
+
+  function chooseStation(nextId: string) {
+    const next = stationById(nextId) ?? STATIONS[0];
+    setStationId(next.id);
+    window.localStorage.setItem("atelier-station", next.id);
+    setNow(EMPTY_NOW);
+    setStationMenuOpen(false);
+    if (playing) tune(true, next);
+  }
   const songExtra =
     now.detail && now.detail !== station.blurb && now.detail !== now.line
       ? now.detail
@@ -969,29 +996,40 @@ export default function Booth({ initialOpen = false }: { initialOpen?: boolean }
         </section>
         <aside className="vr-radio">
           <div className="vr-station-row">
-            <select
-              id="station"
-              className="vr-select"
-              aria-label="Station"
-              value={stationId}
-              onChange={(event) => {
-                const next = stationById(event.target.value) ?? STATIONS[0];
-                setStationId(next.id);
-                window.localStorage.setItem("atelier-station", next.id);
-                setNow(EMPTY_NOW);
-                if (playing) tune(true, next);
-              }}
-            >
-              {groups.map((group) => (
-                <optgroup key={group} label={group}>
-                  {STATIONS.filter((item) => item.group === group).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
+            <div className="vr-station" ref={stationBox}>
+              <button
+                type="button"
+                id="station"
+                className="vr-select vr-station-button"
+                aria-label="Station"
+                aria-haspopup="listbox"
+                aria-expanded={stationMenuOpen}
+                onClick={() => setStationMenuOpen((openMenu) => !openMenu)}
+              >
+                <span className="vr-station-name">{station.name}</span>
+              </button>
+              {stationMenuOpen ? (
+                <div className="vr-station-menu" role="listbox" aria-label="Station">
+                  {groups.map((group) => (
+                    <div key={group} className="vr-station-group" role="group" aria-label={group}>
+                      <p className="vr-station-group-name">{group}</p>
+                      {STATIONS.filter((item) => item.group === group).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={item.id === stationId}
+                          className={item.id === stationId ? "vr-station-option is-on" : "vr-station-option"}
+                          onClick={() => chooseStation(item.id)}
+                        >
+                          {item.name}
+                        </button>
+                      ))}
+                    </div>
                   ))}
-                </optgroup>
-              ))}
-            </select>
+                </div>
+              ) : null}
+            </div>
             <button type="button" className="vr-play" onClick={() => tune(!playing)}>
               {playing ? "Pause" : "Play"}
             </button>

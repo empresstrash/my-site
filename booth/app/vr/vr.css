@@ -357,7 +357,9 @@ a.vr-draw-link {
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.5rem;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
+  z-index: 4;
 }
 
 .vr-station-row {
@@ -370,14 +372,85 @@ a.vr-draw-link {
   width: 100%;
 }
 
-.vr-radio .vr-select {
+.vr-station {
+  position: relative;
   flex: 0 1 11rem;
   width: 11rem;
   max-width: 34%;
+}
+
+.vr-radio .vr-select {
+  width: 100%;
   height: 1.9rem;
   margin-top: 0;
   font-size: 0.85rem;
   padding: 0 0.35rem;
+}
+
+.vr-station-button {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vr-station-name {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vr-station-button::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  border-left: 0.28rem solid transparent;
+  border-right: 0.28rem solid transparent;
+  border-top: 0.34rem solid #fff;
+}
+
+.vr-station-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.25rem);
+  z-index: 8;
+  width: max(100%, 14rem);
+  max-height: min(18rem, 52vh);
+  overflow-y: auto;
+  border: 2px solid #fff;
+  background: #000;
+  color: #fff;
+}
+
+.vr-station-group-name {
+  margin: 0;
+  padding: 0.28rem 0.45rem 0.08rem;
+  color: #ff4d78;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.vr-station-option {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.28rem 0.45rem;
+  cursor: pointer;
+}
+
+.vr-station-option.is-on,
+.vr-station-option:hover,
+.vr-station-option:focus-visible {
+  background: #ff3d6e;
+  color: #111;
 }
 
 .vr-now {
