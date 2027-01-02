@@ -2,6 +2,7 @@ import type { XChatLine } from "@/lib/vr/x-chat-message";
 import { createPresence, holdWhilePolled, sleep } from "@/lib/vr/presence";
 
 const PROFILE = "https://x.com/EmpressTrash";
+const SCREEN = "EmpressTrash";
 const USER_ID = "1254946754107109377";
 const API = "https://api.x.com/1.1";
 const LIVE_CHAT = "https://x.com/i/api/live-chat";
@@ -81,7 +82,51 @@ export function broadcastIds(html: string): string[] {
   return [...new Set(ids)].slice(0, 8);
 }
 
+function profileScripts(html: string): string[] {
+  return [...new Set([...html.matchAll(/https:\/\/abs\.twimg\.com\/x-web\/x-web\/[^"'\\\s>]+\.js/g)].map((match) => match[0]))];
+}
+
+function timelineOperation(js: string): { id: string; flags: string[] } | null {
+  const hit = /params:\{id:`([^`]+)`,metadata:\{\},name:`UserOriginalsTimeline`/.exec(js);
+  if (!hit) return null;
+  const opAt = js.indexOf("kind:`Operation`,name:`UserOriginalsTimeline`");
+  const argsAt = opAt >= 0 ? js.lastIndexOf("argumentDefinitions:", opAt) : -1;
+  const scope = argsAt >= 0 && opAt > argsAt ? js.slice(argsAt, opAt) : "";
+  const flags = [...new Set([...scope.matchAll(/name:`(__relay_internal__pv__[^`]+)`/g)].map((match) => match[1]))];
+  return { id: hit[1], flags };
+}
+
 let rememberedBroadcast: string | null = null;
+let timelineOp: { id: string; flags: string[]; until: number } | null = null;
+
+async function timelineBroadcastIds(html: string): Promise<string[]> {
+  if (!timelineOp || timelineOp.until < Date.now()) {
+    let found: { id: string; flags: string[] } | null = null;
+    for (const url of profileScripts(html)) {
+      const response = await fetch(url, { headers: { "user-agent": UA }, cache: "no-store" });
+      if (!response.ok) continue;
+      found = timelineOperation(await response.text());
+      if (found) break;
+    }
+    if (!found) return [];
+    timelineOp = { ...found, until: Date.now() + 30 * 60 * 1000 };
+  }
+  const variables: Record<string, string | number | boolean | null> = {
+    screenName: SCREEN,
+    count: 20,
+    cursor: null,
+    sortByMostLiked: null,
+  };
+  for (const flag of timelineOp.flags) variables[flag] = false;
+  const data = await xJson<unknown>(
+    `https://api.x.com/graphql/${timelineOp.id}/UserOriginalsTimeline?variables=${encodeURIComponent(JSON.stringify(variables))}`,
+  );
+  if (!data) {
+    timelineOp = null;
+    return [];
+  }
+  return broadcastIds(JSON.stringify(data));
+}
 
 async function findLive(): Promise<Live | null> {
   const page = await fetch(`${PROFILE}?_=${Date.now()}`, {
@@ -89,7 +134,9 @@ async function findLive(): Promise<Live | null> {
     cache: "no-store",
   });
   if (!page.ok) throw new Error("profile");
-  const ids = broadcastIds(await page.text());
+  const html = await page.text();
+  const ids = broadcastIds(html);
+  if (!ids.length) ids.push(...(await timelineBroadcastIds(html)));
   if (rememberedBroadcast && !ids.includes(rememberedBroadcast)) ids.unshift(rememberedBroadcast);
   const rows = await Promise.all(
     ids.map(async (id) => {
